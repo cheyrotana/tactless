@@ -13,25 +13,44 @@ import {
 import trayIcon from '../../resources/tray.png?asset'
 import { bytes } from '../shared/bytes'
 import { clock } from '../shared/clock'
-import type { Action, Mac, Note, Pinnable, State } from '../shared/types'
+import type { Action, Mac, Mode, Note, Picking, Pinnable, State } from '../shared/types'
 import { startCleaner, type Computer } from './clean'
 import type { Cleaner } from './clean/cleaner'
+import { Clips } from './clips'
+import { readCopied, watchTestBoard, writeCopied } from './copies'
 import { Helper, type HelperMessage } from './helper'
 import { ISLAND, placeIsland } from './island'
+import { PLANS } from './modes'
+import { RepoShelf } from './repos'
 import { load, save, type Saved } from './store'
 import { measure } from './system'
 import { Countdown } from './timer'
-import { openIsland, openMacScreen, openPanel, openWidget } from './windows'
+import { openIsland, openMacScreen, openPanel, openPicker, openWidget } from './windows'
 
 const REOPEN_MS = 3000
 const COMPUTER_MS = 4000
+const DAY = 24 * 60 * 60 * 1000
+const HOUR = 60 * 60 * 1000
+const WAVE_MS = 90
+const SHORTCUTS: Record<Picking, string> = {
+  clips: 'Control+Alt+V',
+  repos: 'Control+Alt+R'
+}
 
 let saved: Saved
 let state: State
 let countdown: Countdown
 let helper: Helper
 let cleaner: Cleaner
-let computerFound: ((computer: Computer) => void) | null = null
+let repos: RepoShelf
+let picker: BrowserWindow | null = null
+let pasteAfter = false
+let modeRun = 0
+let modeTimer = false
+let volumeBefore: State['volume'] = null
+const clips = new Clips()
+let computerFound: ((computer: Computer) => void)[] = []
+let remembered: (() => void) | null = null
 let tray: Tray | null = null
 let panel: BrowserWindow | null = null
 let island: BrowserWindow | null = null
@@ -196,11 +215,12 @@ function setMac(to: Mac): void {
   else note('mac', 'Mac mode', to === 1 ? 'Sorry' : 'Very sorry')
 }
 
-function setAwake(on: boolean): void {
+function setAwake(on: boolean, quiet = false): void {
+  if (on === state.awake) return
   if (on) blocker = powerSaveBlocker.start('prevent-display-sleep')
   else powerSaveBlocker.stop(blocker)
   update({ awake: on })
-  note('awake', 'Keep awake', on ? 'On' : 'Off')
+  if (!quiet) note('awake', 'Keep awake', on ? 'On' : 'Off')
 }
 
 async function readSystem(): Promise<void> {
@@ -209,20 +229,94 @@ async function readSystem(): Promise<void> {
   if (state.system.on) update({ system: { on: true, ...now } })
 }
 
-function setVolume(level: number, muted: boolean): void {
+function setVolume(level: number, muted: boolean, quiet = false): void {
   if (!state.volume) return
   if (level !== state.volume.level) helper.send(`volume ${level}`)
   if (muted !== state.volume.muted) helper.send(`mute ${muted ? 1 : 0}`)
   update({ volume: { level, muted } })
-  note('volume', 'Volume', muted ? 'Muted' : `${level}%`)
+  if (!quiet) note('volume', 'Volume', muted ? 'Muted' : `${level}%`)
+}
+
+function setMode(mode: Mode): void {
+  const run = ++modeRun
+  const plan = PLANS[mode]
+  if (!volumeBefore) volumeBefore = state.volume
+  const before = volumeBefore
+  const steps = [
+    () => {
+      if (plan.pause && state.music?.playing) helper.send('toggle')
+    },
+    () => {
+      if (plan.minutes) countdown.set(plan.minutes)
+      else if (modeTimer) countdown.set(saved.minutes)
+      if (plan.minutes) countdown.toggle()
+      modeTimer = !!plan.minutes
+      update({ timer: countdown.state })
+    },
+    () => {
+      const level = state.volume?.level ?? 0
+      if (plan.volume === 'muted') setVolume(level, true, true)
+      else if (plan.volume !== 'before') setVolume(plan.volume, false, true)
+      else if (before) {
+        setVolume(before.level, before.muted, true)
+        volumeBefore = null
+      }
+    },
+    () => setAwake(plan.awake, true)
+  ]
+  update({ mode })
+  note('mode', mode, '')
+  steps.forEach((step, i) => setTimeout(() => run === modeRun && step(), i * WAVE_MS))
+}
+
+/** Changing something a mode had set means that mode is no longer what is on. */
+function leaveMode(): void {
+  modeRun++
+  volumeBefore = null
+  modeTimer = false
+  if (state.mode) update({ mode: null })
+}
+
+async function heardCopy(): Promise<void> {
+  if (!saved.clips) return
+  // Another program can still be holding the clipboard.
+  const copied = await readCopied().catch(() => null)
+  if (copied && saved.clips && clips.add(copied)) update({ clips: { on: true, list: clips.list } })
+}
+
+async function pick(what: Picking, byShortcut: boolean): Promise<void> {
+  if (picker?.isVisible() && state.picker.what === what) return picker.hide()
+  pasteAfter = byShortcut && what === 'clips'
+  if (pasteAfter && !picker?.isVisible())
+    await new Promise<void>((done) => {
+      remembered = done
+      setTimeout(done, 200)
+      helper.send('remember')
+    })
+  const show = (): void => {
+    update({ picker: { what, turn: state.picker.turn + 1 } })
+    picker?.show()
+    picker?.focus()
+  }
+  if (what === 'repos' && Date.now() - saved.reposAt > HOUR) void repos.look()
+  if (picker) return show()
+  picker = openPicker()
+  picker.on('blur', () => picker?.hide())
+  picker.on('closed', () => (picker = null))
+  picker.once('ready-to-show', show)
 }
 
 function hear(message: HelperMessage): void {
   if (message.t === 'full') {
     fullscreen = message.on && state.mac !== 2
     revealIsland()
+  } else if (message.t === 'copied') {
+    if (!message.secret) void heardCopy()
+  } else if (message.t === 'remembered') {
+    remembered?.()
   } else if (message.t === 'places') {
-    computerFound?.({ drives: message.drives, apps: message.apps })
+    for (const found of computerFound) found({ drives: message.drives, apps: message.apps })
+    computerFound = []
   } else if (message.t === 'volume') {
     const before = state.volume
     const volume = message.none ? null : { level: message.level, muted: message.muted }
@@ -245,8 +339,10 @@ function act(action: Action, sender: BrowserWindow | null): void {
     case 'music':
       return helper.send(action.what)
     case 'volume':
+      leaveMode()
       return setVolume(Math.min(100, Math.max(0, Math.round(action.level))), false)
     case 'mute':
+      leaveMode()
       return state.volume ? setVolume(state.volume.level, !state.volume.muted) : undefined
     case 'timer':
       countdown.toggle()
@@ -259,6 +355,7 @@ function act(action: Action, sender: BrowserWindow | null): void {
       update({ timer: countdown.state })
       return note('timer', 'Timer', `${saved.minutes} min`)
     case 'awake':
+      leaveMode()
       return setAwake(!state.awake)
     case 'system':
       saved.system = !state.system.on
@@ -304,6 +401,40 @@ function act(action: Action, sender: BrowserWindow | null): void {
       return cleaner.has(action.path) ? shell.showItemInFolder(action.path) : undefined
     case 'open-bin':
       return void shell.openExternal('shell:RecycleBinFolder')
+    case 'mode':
+      return setMode(action.mode)
+    case 'repo':
+      return repos.select(action.at)
+    case 'open-repo': {
+      picker?.hide()
+      const repo = repos.open(action.path, action.way)
+      saved.way = repos.state.way
+      save(saved)
+      return repo ? note('repos', repo.name, repo.group) : undefined
+    }
+    case 'clips':
+      saved.clips = !saved.clips
+      save(saved)
+      return update({ clips: { on: saved.clips, list: clips.list } })
+    case 'forget':
+      clips.clear()
+      return update({ clips: { on: saved.clips, list: [] } })
+    case 'copy': {
+      const copied = clips.get(action.id)
+      if (!copied) return
+      clips.add(copied)
+      update({ clips: { on: saved.clips, list: clips.list } })
+      const paste = pasteAfter && !!picker && sender === picker
+      picker?.hide()
+      void writeCopied(copied).then(() => paste && helper.send('paste'))
+      if (!paste)
+        note('clips', 'text' in copied ? copied.text.trim().slice(0, 80) : 'Picture', 'Copied')
+      return
+    }
+    case 'pick':
+      return void pick(action.what, false)
+    case 'close-picker':
+      return picker?.hide()
     case 'window':
       if (action.what === 'show') return panel?.isFocused() ? panel.hide() : showPanel()
       if (action.what === 'hide') return panel?.hide()
@@ -331,15 +462,17 @@ function buildTray(): void {
 
 const computer = (): Promise<Computer> =>
   new Promise((done) => {
-    const nothing = setTimeout(() => done({ drives: [], apps: [] }), COMPUTER_MS)
-    computerFound = (found) => {
-      clearTimeout(nothing)
-      done(found)
-    }
+    setTimeout(() => done({ drives: [], apps: [] }), COMPUTER_MS)
+    computerFound.push(done)
     helper.send('places')
   })
 
 async function picture(path: string): Promise<string | null> {
+  if (path.startsWith('clip:')) {
+    const copied = clips.get(Number(path.slice(5)))
+    if (!copied || 'text' in copied) return null
+    return nativeImage.createFromBuffer(copied.image).resize({ height: 160 }).toDataURL()
+  }
   if (!cleaner.has(path)) return null
   const image = await nativeImage
     .createThumbnailFromPath(path, { width: 256, height: 256 })
@@ -350,7 +483,21 @@ async function picture(path: string): Promise<string | null> {
 function start(): void {
   saved = load()
   countdown = new Countdown(saved.minutes)
+  repos = new RepoShelf(saved.repos, saved.way, {
+    drives: async () => (await computer()).drives,
+    found: (list) => {
+      saved.repos = list
+      saved.reposAt = Date.now()
+      save(saved)
+    },
+    changed: (next) => update({ repos: next })
+  })
   state = {
+    repos: repos.state,
+    clips: { on: saved.clips, list: [] },
+    mode: null,
+    picker: { what: 'repos', turn: 0 },
+    keys: { repos: false, clips: false },
     music: null,
     volume: null,
     timer: countdown.state,
@@ -381,6 +528,13 @@ function start(): void {
   showPanel()
   for (const tool of ['music', 'timer'] as const) if (saved.widgets[tool]) showWidget(tool)
 
+  repos.select(0)
+  if (Date.now() - saved.reposAt > DAY) void repos.look()
+  watchTestBoard(() => void heardCopy())
+  const keyFor = (what: Picking): boolean =>
+    globalShortcut.register(SHORTCUTS[what], () => void pick(what, true))
+  update({ keys: { repos: keyFor('repos'), clips: keyFor('clips') } })
+
   tray = new Tray(trayIcon)
   tray.setToolTip('Tactless')
   tray.on('click', showPanel)
@@ -388,7 +542,7 @@ function start(): void {
 
   setInterval(() => {
     const done = countdown.finish()
-    if (done || state.timer.running) update({ timer: countdown.state })
+    if (done || countdown.state.left !== state.timer.left) update({ timer: countdown.state })
     if (done) note('timer', 'Timer', 'Done', true)
   }, 250)
   void readSystem()

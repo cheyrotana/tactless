@@ -1,5 +1,5 @@
-import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -19,6 +19,12 @@ const film = put('Downloads/film.mp4', 7)
 const filmCopy = put('Downloads/film (1).mp4', 7)
 const secondCopy = put('Desktop/film (2).mp4', 7)
 const cache = put('Local/pip/Cache/wheel.bin', 24)
+for (const name of ['HRM/api', 'HRM/mobile', 'tidy']) {
+  put(`Code/${name}/a.txt`, 0)
+  execFileSync('git', ['init', '-q', '-b', 'dev', join(sandbox, 'Code', name)])
+}
+const board = join(sandbox, 'clipboard.txt')
+writeFileSync(board, '')
 put('Documents/project/package.json', 0)
 put('Documents/project/Downloads/film (3).mp4', 7)
 
@@ -197,12 +203,100 @@ try {
   )
   await click([(await island.box('.row b')).x + 5, 30])
   check('a second click closes it', !(await opened()))
-  await click(await middleOf('#island'))
-  await click(await middleOf('[aria-label="Hide the island"]'))
+  // It closes by itself when the real pointer is elsewhere, so this may need another try.
+  for (let i = 0; i < 4 && (await panel.state()).island.shown; i++) {
+    if (!(await opened())) await click(await middleOf('#island'))
+    await island.run(`document.querySelector('[aria-label="Hide the island"]')?.click()`)
+    await wait(200)
+  }
   check('its own button hides it', !(await panel.state()).island.shown)
   await panel.press('Island')
   await wait(400)
   check('and it comes back closed', (await panel.state()).island.shown && !(await opened()))
+
+  for (const text of ['npm run dev', 'https://github.com/cheyrotana/tactless', 'git status']) {
+    writeFileSync(board, text)
+    await wait(350)
+  }
+  state = await panel.state()
+  check(
+    'what is copied is kept, newest first',
+    state.clips.list.map((clip) => clip.text.slice(0, 5)).join() === 'git s,https,npm r',
+    state.clips
+  )
+  for (let i = 0; i < 40 && !(await panel.state()).repos.status; i++) await wait(100)
+  state = await panel.state()
+  check(
+    'repos are found, with what changed in them',
+    state.repos.list.length === 3 &&
+      state.repos.status?.branch === 'dev' &&
+      state.repos.status.changed === 1,
+    state.repos
+  )
+  await panel.run("document.querySelector('.knob').focus()")
+  await panel.key('ArrowDown')
+  check('the knob picks the next repo', (await panel.state()).repos.at === 1)
+  await wait(700)
+  await panel.shot('panel-more')
+
+  await panel.press('Search repos')
+  const picker = await connect('picker')
+  await wait(500)
+  await picker.run(`(() => {
+    const input = document.querySelector('input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'hrm mob')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  await wait(150)
+  await picker.shot('picker-repos')
+  const way = (await panel.state()).repos.ways[1]
+  await picker.key('Tab')
+  await picker.key('Enter')
+  await wait(300)
+  const wrote = join(sandbox, 'opened.txt')
+  check(
+    'searching opens the right repo in the chosen app',
+    existsSync(wrote) &&
+      readFileSync(wrote, 'utf8') === `${way} ${join(sandbox, 'Code/HRM/mobile')}\n`,
+    existsSync(wrote) && readFileSync(wrote, 'utf8')
+  )
+  await panel.press('Search the clipboard')
+  await wait(400)
+  await picker.shot('picker-clips')
+  await picker.key('ArrowDown')
+  await picker.key('ArrowDown')
+  await picker.key('Enter')
+  await wait(300)
+  check('an old copy can be copied again', readFileSync(board, 'utf8') === 'npm run dev')
+  await panel.press('Forget everything')
+  check('and all of it forgotten', (await panel.state()).clips.list.length === 0)
+
+  const mode = async (name) => {
+    await panel.run(
+      `[...document.querySelectorAll('.modes button')].find((b) => b.textContent === '${name}').click()`
+    )
+    await wait(700)
+    return panel.state()
+  }
+  const usual = (await panel.state()).volume
+  state = await mode('Study')
+  check(
+    'Study sets the volume, the timer and keep awake',
+    state.volume.level === 30 && state.awake && state.timer.running && state.timer.minutes === 25,
+    [state.volume, state.awake, state.timer]
+  )
+  state = await mode('Class')
+  check(
+    'Class mutes and stops that timer',
+    state.volume.muted && state.awake && !state.timer.running
+  )
+  await panel.shot('panel-class')
+  state = await mode('Everyday')
+  check(
+    'Everyday puts it all back',
+    !state.awake && state.volume.level === usual.level && state.volume.muted === usual.muted,
+    [usual, state.volume]
+  )
 
   const drag = async (window, from, by) => {
     await window.mouse('mousePressed', ...from)

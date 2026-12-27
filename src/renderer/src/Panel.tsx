@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { State } from '../../shared/types'
+import { MODES, type Mode, type State } from '../../shared/types'
 import Clean from './Clean'
+import Clipboard from './Clipboard'
+import Repos from './Repos'
 import { Awake, Music, RedButton, System, Timer, Volume } from './blocks'
 import { act } from './hooks'
 import { CloseIcon, IslandIcon, MinimiseIcon } from './icons'
@@ -32,6 +34,13 @@ function Joke({ onClose }: { onClose: () => void }): React.JSX.Element {
 
 const PAGES = ['Panel', 'Clean'] as const
 const ROW = 42
+const MODE_COLORS: Record<Mode, string> = {
+  Everyday: 'mint',
+  Study: 'orange',
+  Class: 'blue',
+  Away: 'coral',
+  Sleep: 'purple'
+}
 
 export default function Panel({ state }: { state: State }): React.JSX.Element {
   const mac = state.mac > 0
@@ -93,6 +102,19 @@ export default function Panel({ state }: { state: State }): React.JSX.Element {
             </button>
           ))}
         </nav>
+        <div className="modes" role="group" aria-label="Modes">
+          {MODES.map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              aria-pressed={state.mode === mode}
+              style={{ '--c': `var(--color-${MODE_COLORS[mode]})` } as React.CSSProperties}
+              onClick={() => act({ do: 'mode', mode })}
+            >
+              {mode}
+            </button>
+          ))}
+        </div>
         <button
           type="button"
           className="island-key"
@@ -135,6 +157,8 @@ export default function Panel({ state }: { state: State }): React.JSX.Element {
             <Timer state={state} />
             {state.volume && <Volume state={state} />}
             <System state={state} />
+            <Repos state={state} />
+            <Clipboard state={state} />
             <Awake state={state} />
             <RedButton state={state} />
           </main>

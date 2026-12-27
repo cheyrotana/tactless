@@ -47,6 +47,18 @@ interface IEndpointVolume
 static class Helper
 {
     [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+    [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterClipboardFormat(string name);
+    [DllImport("user32.dll")] static extern bool IsClipboardFormatAvailable(uint format);
+    [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr owner);
+    [DllImport("user32.dll")] static extern bool CloseClipboard();
+    [DllImport("user32.dll")] static extern IntPtr GetClipboardData(uint format);
+    [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr memory);
+    [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr memory);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, UIntPtr extra);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string cls, string name);
     [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] static extern IntPtr SetWindowLongPtr(IntPtr window, int index, IntPtr value);
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int w, int h, uint flags);
@@ -55,6 +67,8 @@ static class Helper
     static GlobalSystemMediaTransportControlsSessionManager manager;
     static string lastMusic, lastVolume, lastFull, artKey, art;
     static int artTries;
+    static uint copies = GetClipboardSequenceNumber();
+    static IntPtr before;
 
     [MTAThread]
     static void Main()
@@ -64,7 +78,13 @@ static class Helper
         new Thread(() =>
         {
             string line;
-            while ((line = Console.ReadLine()) != null) Commands.Add(line);
+            while ((line = Console.ReadLine()) != null)
+            {
+                // These two cannot wait for the main loop: the window in front changes meanwhile.
+                if (line == "remember") { before = GetForegroundWindow(); Console.WriteLine("{\"t\":\"remembered\"}"); }
+                else if (line == "paste") Safely(Paste);
+                else Commands.Add(line);
+            }
             Environment.Exit(0);
         }) { IsBackground = true }.Start();
 
@@ -76,6 +96,7 @@ static class Helper
             if (!Safely(ReadMusic)) { manager = null; Emit(ref lastMusic, "{\"t\":\"music\",\"none\":true}"); }
             if (!Safely(ReadVolume)) Emit(ref lastVolume, "{\"t\":\"volume\",\"none\":true}");
             Safely(ReadFull);
+            Safely(ReadCopies);
         }
     }
 
@@ -115,6 +136,51 @@ static class Helper
             case "places": Console.WriteLine("{\"t\":\"places\",\"drives\":[" + string.Join(",", Drives()) + "],\"apps\":[" + string.Join(",", Apps()) + "]}"); break;
             case "pin": Pin(new IntPtr(long.Parse(part[1]))); break;
         }
+    }
+
+    // Types Ctrl+V only when the remembered window is really in front, so it never lands elsewhere.
+    static void Paste()
+    {
+        for (var i = 0; i < 60; i++)
+        {
+            Thread.Sleep(15);
+            var held = false;
+            foreach (var key in new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C, 0x0D }) held |= GetAsyncKeyState(key) < 0;
+            if (held) continue;
+            if (GetForegroundWindow() != before) { SetForegroundWindow(before); continue; }
+            keybd_event(0x11, 0, 0, UIntPtr.Zero);
+            keybd_event(0x56, 0, 0, UIntPtr.Zero);
+            keybd_event(0x56, 0, 2, UIntPtr.Zero);
+            keybd_event(0x11, 0, 2, UIntPtr.Zero);
+            return;
+        }
+    }
+
+    static void ReadCopies()
+    {
+        var now = GetClipboardSequenceNumber();
+        if (now == copies) return;
+        copies = now;
+        Console.WriteLine("{\"t\":\"copied\",\"secret\":" + Json(Secret()) + "}");
+    }
+
+    // Password managers mark what they copy with these, so that no history keeps it.
+    static bool Secret()
+    {
+        if (IsClipboardFormatAvailable(RegisterClipboardFormat("ExcludeClipboardContentFromMonitorProcessing"))) return true;
+        var allowed = RegisterClipboardFormat("CanIncludeInClipboardHistory");
+        if (!IsClipboardFormatAvailable(allowed)) return false;
+        if (!OpenClipboard(IntPtr.Zero)) return true;
+        try
+        {
+            var memory = GetClipboardData(allowed);
+            var value = memory == IntPtr.Zero ? IntPtr.Zero : GlobalLock(memory);
+            if (value == IntPtr.Zero) return true;
+            var secret = Marshal.ReadInt32(value) == 0;
+            GlobalUnlock(memory);
+            return secret;
+        }
+        finally { CloseClipboard(); }
     }
 
     static IEnumerable<string> Drives()

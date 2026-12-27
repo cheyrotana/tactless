@@ -2,6 +2,7 @@ import { app, shell, utilityProcess, type UtilityProcess } from 'electron'
 import { promises as fs, mkdirSync } from 'original-fs'
 import path from 'node:path'
 import type { Clean } from '../../shared/types'
+import { sandbox } from '../sandbox'
 import { Cleaner } from './cleaner'
 import { mustKeep } from './paths'
 import { stillFits } from './suggest'
@@ -10,9 +11,6 @@ import type { Order, Report } from './worker'
 import worker from './worker?modulePath'
 
 export type Computer = { drives: string[]; apps: string[] }
-
-/** Only for tests: Clean then sees this folder instead of the PC, and has its own bin in it. */
-const sandbox = app.isPackaged ? undefined : process.env['TACTLESS_SANDBOX']
 
 function knownFolders(): KnownFolders {
   const home = sandbox ?? app.getPath('home')

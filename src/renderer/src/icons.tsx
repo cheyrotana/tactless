@@ -153,3 +153,21 @@ export const HideIcon = line(
     <path d="M4 21L20 3" />
   </>
 )
+export const CodeIcon = line(<path d="M8 6l-6 6 6 6M16 6l6 6-6 6" />)
+export const TerminalIcon = line(<path d="M4 5l7 7-7 7M13 19h7" />)
+export const CursorIcon = solid(<path d="M5 2l15 11-7 1.500L9.500 21z" />)
+export const ClaudeIcon = line(<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9" />)
+export const ModeIcon = solid(
+  <>
+    <circle cx="7" cy="7" r="5" />
+    <circle cx="17" cy="7" r="5" opacity=".55" />
+    <circle cx="7" cy="17" r="5" opacity=".55" />
+    <circle cx="17" cy="17" r="5" />
+  </>
+)
+export const ClipboardIcon = solid(
+  <path
+    fillRule="evenodd"
+    d="M9 2h6a1.500 1.500 0 0 1 1.500 1.500H18a2 2 0 0 1 2 2V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5.500a2 2 0 0 1 2-2h1.500A1.500 1.500 0 0 1 9 2zM8 10v2.500h8V10zm0 5v2.500h5V15z"
+  />
+)

@@ -5,8 +5,11 @@ import { chime } from './chime'
 import { act, useDrag } from './hooks'
 import {
   BinIcon,
+  ClipboardIcon,
   ClockIcon,
+  CodeIcon,
   HideIcon,
+  ModeIcon,
   NextIcon,
   PauseIcon,
   PlayIcon,
@@ -27,6 +30,9 @@ const FACES: Record<Tool, { color: string; icon: React.ReactNode }> = {
   awake: { color: 'var(--color-purple)', icon: SwitchIcon },
   system: { color: 'var(--color-mint)', icon: null },
   clean: { color: 'var(--color-green)', icon: BinIcon },
+  clips: { color: 'var(--color-sun)', icon: ClipboardIcon },
+  repos: { color: 'var(--color-green)', icon: CodeIcon },
+  mode: { color: 'var(--color-mint)', icon: ModeIcon },
   mac: { color: 'var(--color-red)', icon: null }
 }
 

@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import { sandbox } from './sandbox'
 import program from '../../resources/helper.exe?asset&asarUnpack'
 
 export type HelperMessage =
@@ -17,6 +18,8 @@ export type HelperMessage =
   | { t: 'volume'; none?: false; level: number; muted: boolean }
   | { t: 'music' | 'volume'; none: true }
   | { t: 'full'; on: boolean }
+  | { t: 'copied'; secret: boolean }
+  | { t: 'remembered' }
   | { t: 'places'; drives: string[]; apps: string[] }
 
 const RESTART_MS = 3000
@@ -46,6 +49,7 @@ export class Helper {
   }
 
   send(command: string): void {
+    if (sandbox && !/^(pin|places|remember)/.test(command)) return
     this.child?.stdin.write(command + '\n')
   }
 

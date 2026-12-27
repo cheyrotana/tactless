@@ -204,30 +204,37 @@ main {
   min-height: 0;
 }
 .board {
+  flex: 1;
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
-  grid-template-rows: repeat(5, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
 }
 .board > .music {
-  grid-area: 1 / 1 / 4 / 5;
+  grid-area: 1 / 1 / 3 / 4;
 }
 .board > .timer {
-  grid-area: 1 / 5 / 4 / 8;
+  grid-area: 1 / 4 / 3 / 6;
 }
 .no-volume > .timer {
-  grid-column-end: 9;
+  grid-column-end: 7;
 }
 .board > .volume {
-  grid-area: 1 / 8 / 4 / 9;
+  grid-area: 1 / 6 / 3 / 7;
 }
 .board > .system {
-  grid-area: 4 / 1 / 6 / 5;
+  grid-area: 1 / 7 / 3 / 9;
+}
+.board > .repos {
+  grid-area: 3 / 1 / 5 / 4;
+}
+.board > .clipboard {
+  grid-area: 3 / 4 / 5 / 7;
 }
 .board > .awake {
-  grid-area: 4 / 5 / 6 / 6;
+  grid-area: 3 / 7 / 4 / 9;
 }
 .board > .red {
-  grid-area: 4 / 6 / 6 / 9;
+  grid-area: 4 / 7 / 5 / 9;
 }
 
 .m {
@@ -243,6 +250,7 @@ main {
 }
 .timer,
 .system,
+.repos,
 .red {
   --off: var(--off2);
 }
@@ -266,6 +274,12 @@ main {
 .system {
   --c: var(--color-mint);
 }
+.repos {
+  --c: var(--color-green);
+}
+.clipboard {
+  --c: var(--color-sun);
+}
 .m h2 {
   font-size: clamp(24px, 12cqh, 46px);
   line-height: 1.02;
@@ -277,7 +291,7 @@ main {
   position: absolute;
   left: 6cqh;
   top: 6cqh;
-  width: calc(100cqw - 82cqh);
+  width: calc(100cqw - min(82cqh, 60cqw));
 }
 .song h2 {
   display: -webkit-box;
@@ -298,8 +312,8 @@ main {
   position: absolute;
   right: -10cqh;
   top: 9cqh;
-  width: 82cqh;
-  height: 82cqh;
+  width: min(82cqh, 66cqw);
+  height: min(82cqh, 66cqw);
   border-radius: 50%;
   background: currentColor;
   display: grid;
@@ -342,7 +356,7 @@ main {
   right: 7cqh;
   top: 6cqh;
   width: 5.4cqh;
-  height: 54cqh;
+  height: min(54cqh, 44cqw);
   border-radius: 3cqh;
   background: var(--face);
   box-shadow: 0 0 0 2.2cqh currentColor;
@@ -531,41 +545,41 @@ main {
   place-items: center;
 }
 .switch {
-  width: min(64px, 34cqh);
-  aspect-ratio: 0.58;
+  --size: min(64px, 34cqh);
+  height: var(--size);
+  aspect-ratio: 1.9;
   padding: 9px;
   border-radius: 99px;
   background: currentColor;
   display: flex;
-  align-items: flex-end;
 }
 .switch::after {
   content: '';
-  width: 100%;
+  height: 100%;
   aspect-ratio: 1;
   border-radius: 50%;
   background: var(--face);
   transition: translate 0.35s var(--spring);
 }
 .on .switch::after {
-  translate: 0 calc(-1 * (min(64px, 34cqh) / 0.58 - min(64px, 34cqh)));
+  translate: calc(var(--size) * 0.9) 0;
 }
 
 .system h2 {
   position: absolute;
   left: 22px;
   top: 20px;
-  font-size: clamp(24px, 16cqh, 40px);
+  font-size: clamp(24px, 12cqh, 40px);
 }
 .bars {
   position: absolute;
-  inset: 40cqh 22px 20px;
+  inset: 30cqh 20px 22px;
   display: grid;
   gap: 5cqh;
 }
 .bars span {
   display: grid;
-  grid-template-columns: 52px 1fr 52px;
+  grid-template-columns: 44px 1fr 46px;
   align-items: center;
   gap: 10px;
 }
@@ -614,6 +628,306 @@ main {
 }
 .red:active span::after {
   translate: 0 0;
+}
+
+.repos h2,
+.clipboard h2 {
+  position: absolute;
+  left: 22px;
+  top: 20px;
+  font-size: clamp(24px, 12cqh, 40px);
+}
+.screen {
+  position: absolute;
+  left: 22px;
+  right: 134px;
+  top: 27cqh;
+  height: 28cqh;
+  border-radius: 18px;
+  overflow: hidden;
+  background: currentColor;
+}
+.screen > div {
+  height: 100%;
+  color: var(--face);
+  transition: translate 0.4s var(--spring);
+}
+.screen span {
+  height: 100%;
+  padding: 0 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.screen b,
+.screen small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.screen b {
+  font-size: 25px;
+  line-height: 1.15;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.screen small {
+  font-size: 15px;
+  font-weight: 600;
+  opacity: 0.65;
+}
+.knob {
+  position: absolute;
+  right: 24px;
+  top: calc(41cqh - 44px);
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  background: currentColor;
+  cursor: pointer;
+  transition: rotate 0.4s var(--spring);
+}
+.knob::after {
+  content: '';
+  position: absolute;
+  left: 38px;
+  top: 10px;
+  width: 12px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--face);
+}
+.repos p {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 58cqh;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ways {
+  position: absolute;
+  left: 22px;
+  bottom: 20px;
+  display: flex;
+  gap: 10px;
+}
+.ways button {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: currentColor;
+  transition: transform 0.2s var(--spring);
+}
+.ways button:active:not(:disabled) {
+  transform: scale(0.88);
+}
+.ways button:disabled {
+  opacity: 0.3;
+}
+.ways svg {
+  width: 26px;
+  color: var(--face);
+}
+.clipboard .ways {
+  left: auto;
+  right: 20px;
+  top: 20px;
+  bottom: auto;
+  gap: 8px;
+}
+.clipboard .ways button {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+}
+.clipboard .ways svg {
+  width: 21px;
+}
+.paper {
+  position: absolute;
+  inset: 82px 20px 0;
+  padding: 26px 10px 0;
+  border-radius: 18px 18px 0 0;
+  background: var(--face);
+  color: var(--c);
+}
+.on .paper {
+  color: #201813;
+}
+.paper::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: -14px;
+  width: 104px;
+  height: 30px;
+  translate: -50%;
+  border-radius: 10px 10px 6px 6px;
+  background: currentColor;
+}
+.m:not(.on) .paper {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.paper button {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.paper button + button {
+  border-top: 2px solid #20181314;
+}
+.paper button:hover {
+  background: var(--c);
+  color: #201813;
+}
+.paper button:active {
+  scale: 0.98;
+}
+.paper span,
+.found span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.paper img,
+.found img {
+  height: 32px;
+  max-width: 80px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.modes {
+  margin-top: 26px;
+}
+.modes button {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  height: 36px;
+  padding: 0 26px;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.modes button::before {
+  content: '';
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--off2);
+  transition:
+    background 0.2s,
+    scale 0.3s var(--spring);
+}
+.modes button:hover,
+.modes button[aria-pressed='true'] {
+  color: var(--text);
+}
+.modes button[aria-pressed='true']::before {
+  background: var(--c);
+  scale: 1.35;
+}
+.mac .modes button::before {
+  background: #c4c4cc;
+}
+.mac .modes button[aria-pressed='true']::before {
+  background: var(--c);
+}
+
+.picker {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 28px;
+  overflow: hidden;
+  background: var(--bg);
+}
+.for-repos {
+  --c: var(--color-green);
+}
+.for-clips {
+  --c: var(--color-sun);
+}
+.picker label {
+  height: 84px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 18px 0 24px;
+  background: var(--c);
+  color: #201813;
+}
+.picker label > svg {
+  width: 30px;
+  margin-right: 6px;
+}
+.picker input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  outline: none;
+}
+.picker label button {
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  opacity: 0.55;
+}
+.picker label button[aria-pressed='true'] {
+  background: #201813;
+  color: var(--c);
+  opacity: 1;
+}
+.picker label button svg {
+  width: 24px;
+}
+.found {
+  flex: 1;
+  overflow: hidden auto;
+  padding: 10px;
+  scrollbar-width: none;
+}
+.found div {
+  height: 50px;
+  padding: 0 16px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.found small {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.found div[aria-selected='true'] {
+  background: var(--off);
 }
 
 [data-view='music'] .m,

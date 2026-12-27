@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Pinnable } from '../shared/types'
+import type { Pinnable, Repo, Way } from '../shared/types'
 
 export type Saved = {
   minutes: number
@@ -10,6 +10,10 @@ export type Saved = {
   island: { shown: boolean; timer?: boolean; place: [number, number] | null }
   /** Files the user chose to keep, and when. */
   kept: Record<string, number>
+  clips: boolean
+  repos: Repo[]
+  reposAt: number
+  way?: Way
   places: Partial<Record<Pinnable, [number, number]>>
 }
 
@@ -19,6 +23,9 @@ const DEFAULTS: Saved = {
   widgets: { music: false, timer: false },
   island: { shown: true, place: null },
   kept: {},
+  clips: true,
+  repos: [],
+  reposAt: 0,
   places: {}
 }
 

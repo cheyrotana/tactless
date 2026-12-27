@@ -64,6 +64,21 @@ export function openIsland(bounds: Electron.Rectangle): BrowserWindow {
   return window
 }
 
+export function openPicker(): BrowserWindow {
+  const window = open('picker', {
+    width: 660,
+    height: 480,
+    transparent: true,
+    resizable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    skipTaskbar: true
+  })
+  window.setAlwaysOnTop(true, 'screen-saver')
+  return window
+}
+
 export function openWidget(
   view: 'music' | 'timer',
   place: [number, number] | undefined

@@ -7,6 +7,9 @@ export type Saved = {
   minutes: number
   system: boolean
   widgets: Record<Pinnable, boolean>
+  island: { shown: boolean; timer?: boolean; place: [number, number] | null }
+  /** Files the user chose to keep, and when. */
+  kept: Record<string, number>
   places: Partial<Record<Pinnable, [number, number]>>
 }
 
@@ -14,6 +17,8 @@ const DEFAULTS: Saved = {
   minutes: 25,
   system: true,
   widgets: { music: false, timer: false },
+  island: { shown: true, place: null },
+  kept: {},
   places: {}
 }
 

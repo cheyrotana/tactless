@@ -11,6 +11,7 @@ const listen =
 
 const api: Api = {
   state: () => ipcRenderer.invoke('state'),
+  picture: (path) => ipcRenderer.invoke('picture', path),
   act: (action) => ipcRenderer.send('act', action),
   onState: listen('state'),
   onNote: listen('note')

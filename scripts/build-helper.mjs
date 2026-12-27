@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
 const source = resolve('helper/Helper.cs')
@@ -16,6 +16,16 @@ if (process.platform === 'win32' && !fresh) {
     join(net, 'System.Runtime.WindowsRuntime.dll'),
     ...['Foundation', 'Media', 'Storage'].map((name) => join(metadata, `Windows.${name}.winmd`))
   ]
+  // Windows can't overwrite a program that is running, but it can rename it.
+  if (existsSync(output)) {
+    const old = output.replace('.exe', '.old.exe')
+    try {
+      rmSync(old, { force: true })
+    } catch {
+      throw new Error('Close Tactless first: it is running with an older helper.')
+    }
+    renameSync(output, old)
+  }
   execFileSync(
     join(net, 'csc.exe'),
     [

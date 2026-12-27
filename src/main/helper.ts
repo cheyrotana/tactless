@@ -17,6 +17,7 @@ export type HelperMessage =
   | { t: 'volume'; none?: false; level: number; muted: boolean }
   | { t: 'music' | 'volume'; none: true }
   | { t: 'full'; on: boolean }
+  | { t: 'places'; drives: string[]; apps: string[] }
 
 const RESTART_MS = 3000
 

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,14 +8,31 @@ const PORT = 9333
 const shots = process.argv[2]
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 const electron = createRequire(import.meta.url)('electron')
+const sandbox = mkdtempSync(join(tmpdir(), 'tactless-files-'))
+const put = (name, megabytes) => {
+  const path = join(sandbox, name)
+  mkdirSync(join(path, '..'), { recursive: true })
+  writeFileSync(path, Buffer.alloc(megabytes * 1024 * 1024, name.includes('film') ? 1 : 2))
+  return path
+}
+const film = put('Downloads/film.mp4', 7)
+const filmCopy = put('Downloads/film (1).mp4', 7)
+const secondCopy = put('Desktop/film (2).mp4', 7)
+const cache = put('Local/pip/Cache/wheel.bin', 24)
+put('Documents/project/package.json', 0)
+put('Documents/project/Downloads/film (3).mp4', 7)
+
+const profile = mkdtempSync(join(tmpdir(), 'tactless-'))
 const child = spawn(
   electron,
   [
     '.',
     `--remote-debugging-port=${PORT}`,
-    `--user-data-dir=${mkdtempSync(join(tmpdir(), 'tactless-'))}`
+    '--disable-features=CalculateNativeWinOcclusion',
+    '--disable-renderer-backgrounding',
+    `--user-data-dir=${profile}`
   ],
-  { stdio: 'inherit' }
+  { stdio: 'inherit', env: { ...process.env, TACTLESS_SANDBOX: sandbox } }
 )
 
 const limit = setTimeout(() => {
@@ -119,8 +136,17 @@ try {
   check('the timer counts down', state.timer.running && state.timer.left < 900, state.timer)
   await island.shot('island-note')
   await wait(2500)
+  check(
+    'the island leaves the timer out',
+    !(await island.run("!!document.querySelector('.row i')"))
+  )
+  await panel.press('Timer on the island')
+  await wait(500)
   await island.shot('island-small')
-  check('the island stays on the timer', await island.run("island.className === 'small'"))
+  check(
+    'until it is added',
+    await island.run("/\\d:\\d\\d/.test(document.querySelector('.small i')?.textContent)")
+  )
   await panel.run("document.querySelector('.dial').focus()")
   await panel.key(' ')
   check('space pauses the timer', !(await panel.state()).timer.running)
@@ -135,7 +161,7 @@ try {
   await panel.press('System')
   await panel.press('Keep awake')
 
-  await panel.run("document.querySelectorAll('.pin').forEach((pin) => pin.click())")
+  await panel.run("document.querySelectorAll('.pin:not(.left)').forEach((pin) => pin.click())")
   const music = await connect('music')
   const timer = await connect('timer')
   await wait(900)
@@ -146,15 +172,125 @@ try {
   await wait(400)
   check('a widget can be taken off', !(await views()).includes('timer'), await views())
 
-  await island.run(
-    "island.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }))"
-  )
-  await wait(800)
-  check('pointing at the island opens it', await island.run("island.className.startsWith('open')"))
+  const middleOf = async (selector) => {
+    const box = await island.box(selector)
+    return [box.x + box.w / 2, box.y + box.h / 2]
+  }
+  const opened = () => island.run("island.className.startsWith('open')")
+  const click = async (at) => {
+    await island.mouse('mousePressed', ...at)
+    await island.mouse('mouseReleased', ...at)
+    await wait(600)
+  }
+  await island.mouse('mouseMoved', ...(await middleOf('#island')), 0)
+  await wait(700)
+  check('pointing at the island does not open it', !(await opened()))
+  await click(await middleOf('#island'))
+  check('a click opens it', await opened())
   await island.shot('island-open')
-  await island.run(
-    "island.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }))"
+  await panel.press('Timer on the island')
+  await wait(500)
+  await island.shot('island-no-timer')
+  check(
+    'and it can be taken off',
+    (await island.run("document.querySelectorAll('.row').length")) === 1
   )
+  await click([(await island.box('.row b')).x + 5, 30])
+  check('a second click closes it', !(await opened()))
+  await click(await middleOf('#island'))
+  await click(await middleOf('[aria-label="Hide the island"]'))
+  check('its own button hides it', !(await panel.state()).island.shown)
+  await panel.press('Island')
+  await wait(400)
+  check('and it comes back closed', (await panel.state()).island.shown && !(await opened()))
+
+  const drag = async (window, from, by) => {
+    await window.mouse('mousePressed', ...from)
+    for (let i = 1; i <= 6; i++)
+      await window.mouse('mouseMoved', from[0] + by[0] / 6, from[1] + by[1] / 6)
+    await window.mouse('mouseReleased', from[0], from[1])
+    await wait(700)
+  }
+  const spot = (window) => window.run('[screenX, screenY]')
+  const before = await spot(music)
+  await drag(music, [30, 110], [-120, 90])
+  const after = await spot(music)
+  check('a widget can be dragged', after[0] < before[0] - 60 && after[1] > before[1] + 40, [
+    before,
+    after
+  ])
+  const pill = await island.box('#island')
+  await drag(island, [pill.x + 60, pill.y + pill.h / 2], [0, 240])
+  let { island: place } = await panel.state()
+  check('the island can be dragged off the top', !place.glued, place)
+  check('a drag does not open it', !(await opened()))
+  await wait(1800)
+  await island.shot('island-floating')
+  await panel.press('Island')
+  check('the island can be hidden', !(await panel.state()).island.shown)
+  check('and it is off the screen', await island.run("document.visibilityState === 'hidden'"))
+  await panel.press('Island')
+  check('and shown again', (await panel.state()).island.shown)
+
+  const page = (name) =>
+    panel.run(
+      `[...document.querySelectorAll('nav button')].find((b) => b.textContent === '${name}').click()`
+    )
+  const phase = async (wanted) => {
+    for (let i = 0; i < 60 && (await panel.state()).clean.phase !== wanted; i++) await wait(100)
+    return (await panel.state()).clean
+  }
+  await page('Clean')
+  await wait(500)
+  await panel.shot('clean-start')
+  await panel.press('Look for files to clean')
+  let clean = await phase('ready')
+  const names = clean.cards.map((card) => card.name)
+  check(
+    'only the cache and the extra copies are offered',
+    names[0] === 'pip cache' && names.length === 3 && !names.includes('film (3).mp4'),
+    names
+  )
+  await wait(900)
+  await panel.shot('clean-card')
+  const card = await panel.box('.card')
+  const grip = [card.x + card.w / 2, card.y + 200]
+  await panel.mouse('mousePressed', ...grip)
+  for (let i = 1; i <= 6; i++) await panel.mouse('mouseMoved', grip[0] - i * 25, grip[1])
+  await wait(300)
+  await panel.shot('clean-swipe')
+  await panel.mouse('mouseReleased', grip[0] - 150, grip[1])
+  await wait(700)
+  clean = (await panel.state()).clean
+  check('swiping left marks it', clean.choices.join() === 'bin', clean.choices)
+  check('and moves nothing yet', existsSync(cache))
+  await panel.press('Undo')
+  check('undo takes it back', (await panel.state()).clean.choices.length === 0)
+  await panel.key('ArrowRight')
+  await wait(500)
+  await panel.key('ArrowLeft')
+  await wait(500)
+  await panel.key('ArrowLeft')
+  await wait(500)
+  clean = (await panel.state()).clean
+  check('the arrow keys swipe', clean.choices.join() === 'keep,bin,bin', clean.choices)
+  await panel.shot('clean-pile')
+  await panel.press('Move to the Recycle Bin')
+  clean = await phase('ready')
+  await wait(400)
+  await panel.shot('clean-done')
+  check(
+    'two files went to the bin',
+    clean.moved?.count === 2 && clean.moved.left === 0,
+    clean.moved
+  )
+  check(
+    'one copy and the cache are still there',
+    existsSync(cache) && [film, filmCopy, secondCopy].filter(existsSync).length === 1
+  )
+  await page('Panel')
+  await wait(400)
+  await panel.shot('panel-sidebar')
 
   await panel.press('Do not press')
   await wait(500)
@@ -180,7 +316,12 @@ try {
   console.error(error)
 } finally {
   clearTimeout(limit)
+  const closed = new Promise((done) => child.once('exit', done))
   child.kill()
+  await closed
+  await wait(500)
+  for (const folder of [sandbox, profile])
+    rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }
 console.log(failed ? `${failed} failed` : 'All passed')
 process.exit(failed ? 1 : 0)

@@ -4,5 +4,5 @@ dist/
 .env
 *.log
 .eslintcache
-resources/helper.exe
+resources/helper*.exe
 *.tsbuildinfo

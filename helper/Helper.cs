@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using Microsoft.Win32;
 using Windows.Foundation;
 using Windows.Media.Control;
 using Windows.Storage.Streams;
@@ -110,8 +112,33 @@ static class Helper
             case "prev": { var s = Session(); if (s != null) Wait(s.TrySkipPreviousAsync()); break; }
             case "volume": Endpoint(v => v.SetMasterVolumeLevelScalar(int.Parse(part[1]) / 100f, IntPtr.Zero)); break;
             case "mute": Endpoint(v => v.SetMute(part[1] == "1", IntPtr.Zero)); break;
+            case "places": Console.WriteLine("{\"t\":\"places\",\"drives\":[" + string.Join(",", Drives()) + "],\"apps\":[" + string.Join(",", Apps()) + "]}"); break;
             case "pin": Pin(new IntPtr(long.Parse(part[1]))); break;
         }
+    }
+
+    static IEnumerable<string> Drives()
+    {
+        foreach (var drive in DriveInfo.GetDrives())
+            if (drive.DriveType == DriveType.Fixed && drive.IsReady) yield return Json(drive.Name);
+    }
+
+    static IEnumerable<string> Apps()
+    {
+        const string list = "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall";
+        foreach (var hive in new[] { RegistryHive.LocalMachine, RegistryHive.CurrentUser })
+            foreach (var view in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                using (var root = RegistryKey.OpenBaseKey(hive, view).OpenSubKey(list))
+                {
+                    if (root == null) continue;
+                    foreach (var name in root.GetSubKeyNames())
+                        using (var app = root.OpenSubKey(name))
+                        {
+                            if (app == null) continue;
+                            var title = app.GetValue("DisplayName") as string;
+                            if (!string.IsNullOrEmpty(title) && app.GetValue("UninstallString") != null) yield return Json(title);
+                        }
+                }
     }
 
     // Owned by the desktop window, so "Show desktop" does not hide it.

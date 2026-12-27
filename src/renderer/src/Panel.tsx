@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { State } from '../../shared/types'
+import Clean from './Clean'
 import { Awake, Music, RedButton, System, Timer, Volume } from './blocks'
 import { act } from './hooks'
-import { CloseIcon, MinimiseIcon } from './icons'
+import { CloseIcon, IslandIcon, MinimiseIcon } from './icons'
 
 function Joke({ onClose }: { onClose: () => void }): React.JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -29,8 +30,12 @@ function Joke({ onClose }: { onClose: () => void }): React.JSX.Element {
   )
 }
 
+const PAGES = ['Panel', 'Clean'] as const
+const ROW = 42
+
 export default function Panel({ state }: { state: State }): React.JSX.Element {
   const mac = state.mac > 0
+  const [page, setPage] = useState<(typeof PAGES)[number]>('Panel')
   const [joke, setJoke] = useState(false)
   const [before, setBefore] = useState(state.mac)
   if (before !== state.mac) {
@@ -49,59 +54,92 @@ export default function Panel({ state }: { state: State }): React.JSX.Element {
 
   return (
     <div className="panel">
-      <header>
-        {mac && (
-          <div className="lights">
+      <aside>
+        <div className="top">
+          {mac && (
+            <div className="lights">
+              <button
+                type="button"
+                aria-label="Back to Windows"
+                title="Back to Windows"
+                onClick={() => act({ do: 'mac', to: 0 })}
+              />
+              <button
+                type="button"
+                aria-label="Minimise"
+                title="Minimise"
+                onClick={() => act({ do: 'window', what: 'minimise' })}
+              />
+              <button
+                type="button"
+                aria-label="Zoom"
+                title="Zoom"
+                onClick={() => act({ do: 'zoom' })}
+              />
+            </div>
+          )}
+          <h1>Tactless</h1>
+        </div>
+        <nav>
+          <span style={{ top: PAGES.indexOf(page) * ROW }} />
+          {PAGES.map((name) => (
             <button
+              key={name}
               type="button"
-              aria-label="Back to Windows"
-              title="Back to Windows"
-              onClick={() => act({ do: 'mac', to: 0 })}
-            />
-            <button
-              type="button"
-              aria-label="Minimise"
-              title="Minimise"
-              onClick={() => act({ do: 'window', what: 'minimise' })}
-            />
-            <button
-              type="button"
-              aria-label="Zoom"
-              title="Zoom"
-              onClick={() => act({ do: 'zoom' })}
-            />
-          </div>
-        )}
-        <h1>Tactless</h1>
-        {!mac && (
-          <div className="window-keys">
-            <button
-              type="button"
-              aria-label="Minimise"
-              title="Minimise"
-              onClick={() => act({ do: 'window', what: 'minimise' })}
+              aria-current={name === page ? 'page' : undefined}
+              onClick={() => setPage(name)}
             >
-              {MinimiseIcon}
+              {name}
             </button>
-            <button
-              type="button"
-              aria-label="Close"
-              title="Close"
-              onClick={() => act({ do: 'window', what: 'hide' })}
-            >
-              {CloseIcon}
-            </button>
-          </div>
+          ))}
+        </nav>
+        <button
+          type="button"
+          className="island-key"
+          aria-label="Island"
+          title={state.island.shown ? 'Hide the island' : 'Show the island'}
+          aria-pressed={state.island.shown}
+          onClick={() => act({ do: 'island' })}
+        >
+          {IslandIcon}
+        </button>
+      </aside>
+      <div className="body">
+        <header>
+          {!mac && (
+            <div className="window-keys">
+              <button
+                type="button"
+                aria-label="Minimise"
+                title="Minimise"
+                onClick={() => act({ do: 'window', what: 'minimise' })}
+              >
+                {MinimiseIcon}
+              </button>
+              <button
+                type="button"
+                aria-label="Close"
+                title="Close"
+                onClick={() => act({ do: 'window', what: 'hide' })}
+              >
+                {CloseIcon}
+              </button>
+            </div>
+          )}
+        </header>
+        {page === 'Clean' ? (
+          <Clean state={state} />
+        ) : (
+          <main className={`board ${state.volume ? '' : 'no-volume'}`}>
+            <Music state={state} />
+            <Timer state={state} />
+            {state.volume && <Volume state={state} />}
+            <System state={state} />
+            <Awake state={state} />
+            <RedButton state={state} />
+          </main>
         )}
-      </header>
-      <main className={state.volume ? '' : 'no-volume'}>
-        <Music state={state} />
-        <Timer state={state} />
-        {state.volume && <Volume state={state} />}
-        <System state={state} />
-        <Awake state={state} />
-        <RedButton state={state} />
-      </main>
+      </div>
       {joke && <Joke onClose={() => setJoke(false)} />}
     </div>
   )

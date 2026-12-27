@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import icon from '../../resources/icon.png?asset'
 import type { View } from '../shared/types'
 
-export const ISLAND = { width: 460, height: 170 }
 const MENU_HEIGHT = 30
 const DOCK_HEIGHT = 110
 
@@ -48,9 +47,9 @@ function openLayer(view: View, options: BrowserWindowConstructorOptions): Browse
 export function openPanel(): BrowserWindow {
   return open('panel', {
     title: 'Tactless',
-    width: 1080,
-    height: 700,
-    minWidth: 820,
+    width: 1240,
+    height: 720,
+    minWidth: 980,
     minHeight: 540,
     maximizable: false,
     fullscreenable: false,
@@ -58,13 +57,8 @@ export function openPanel(): BrowserWindow {
   })
 }
 
-export function islandBounds(): Electron.Rectangle {
-  const { bounds } = screen.getPrimaryDisplay()
-  return { ...ISLAND, x: Math.round(bounds.x + (bounds.width - ISLAND.width) / 2), y: bounds.y }
-}
-
-export function openIsland(): BrowserWindow {
-  const window = openLayer('island', { ...islandBounds(), alwaysOnTop: true })
+export function openIsland(bounds: Electron.Rectangle): BrowserWindow {
+  const window = openLayer('island', { ...bounds, alwaysOnTop: true })
   window.setAlwaysOnTop(true, 'screen-saver')
   window.setIgnoreMouseEvents(true, { forward: true })
   return window

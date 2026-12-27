@@ -105,3 +105,51 @@ export const BinIcon = solid(
     <path d="M4 9.500h16l-1.500 11.300a2 2 0 0 1-2 1.700h-9a2 2 0 0 1-2-1.700z" />
   </>
 )
+export const TickIcon = line(<path d="M4 13l5 5L20 6" />)
+export const UndoIcon = line(<path d="M8 4L3 9l5 5M4 9h10a6 6 0 0 1 0 12h-3" />)
+export const SearchIcon = line(
+  <>
+    <circle cx="10" cy="10" r="6.500" />
+    <path d="M15 15l6 6" />
+  </>
+)
+export const FolderIcon = solid(
+  <path d="M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2z" />
+)
+export const LayersIcon = solid(
+  <>
+    <rect x="2" y="3" width="20" height="8" rx="3" />
+    <rect x="2" y="13" width="20" height="8" rx="3" opacity=".6" />
+  </>
+)
+export const CopyIcon = solid(
+  <>
+    <rect x="8" y="2" width="14" height="15" rx="3" opacity=".5" />
+    <rect x="2" y="7" width="14" height="15" rx="3" />
+  </>
+)
+export const HourglassIcon = solid(
+  <path d="M5 2h14a1.500 1.500 0 0 1 0 3h-1c0 4-2 5.500-4 7 2 1.500 4 3 4 7h1a1.500 1.500 0 0 1 0 3H5a1.500 1.500 0 0 1 0-3h1c0-4 2-5.500 4-7-2-1.500-4-3-4-7H5a1.500 1.500 0 0 1 0-3z" />
+)
+export const WarningIcon = solid(
+  <path
+    fillRule="evenodd"
+    d="M10.300 3.500a2 2 0 0 1 3.400 0l8.500 14.500a2 2 0 0 1-1.700 3h-17a2 2 0 0 1-1.700-3zM10.500 9v5h3V9zm0 6.500v3h3v-3z"
+  />
+)
+export const InstallerIcon = line(<path d="M12 2v11M7 9l5 5 5-5M3 20h18" />)
+export const FileIcon = solid(
+  <path d="M4 3a2 2 0 0 1 2-2h8l6 6v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" />
+)
+export const IslandIcon = solid(
+  <path
+    fillRule="evenodd"
+    d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm4.500 3a2 2 0 0 0 0 4h7a2 2 0 0 0 0-4z"
+  />
+)
+export const HideIcon = line(
+  <>
+    <path d="M2 12c3-5 6.500-7 10-7s7 2 10 7c-3 5-6.500 7-10 7s-7-2-10-7z" strokeWidth="2.600" />
+    <path d="M4 21L20 3" />
+  </>
+)

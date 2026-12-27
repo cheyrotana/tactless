@@ -7,6 +7,9 @@
   --color-blue: #86ccff;
   --color-purple: #c4abff;
   --color-mint: #5fd6bd;
+  --color-green: #97e08c;
+  --color-coral: #ff8068;
+  --color-sun: #ffe08a;
   --color-red: #f2483a;
 }
 
@@ -18,6 +21,8 @@
   --text: #f5ecdf;
   --muted: #baa898;
   --ink: #201813;
+  --main: #5fd6bd;
+  --on-main: #201813;
   --focus: #fff;
   --spring: cubic-bezier(0.3, 1.4, 0.5, 1);
   --wallpaper: linear-gradient(160deg, #5b8def, #a987e8 45%, #f3a3b5 75%, #ffcf99);
@@ -30,6 +35,8 @@
   --text: #1d1d1f;
   --muted: #6b6b72;
   --ink: #1d1d1f;
+  --main: #0a7aff;
+  --on-main: #fff;
   --focus: #0a7aff;
   --font-sans: 'Segoe UI', system-ui, sans-serif;
 }
@@ -66,20 +73,22 @@ img {
 .panel {
   height: 100%;
   display: flex;
-  flex-direction: column;
   background: var(--bg);
 }
-header {
-  height: 64px;
+aside {
+  width: 208px;
   flex-shrink: 0;
   display: flex;
-  align-items: center;
-  padding: 0 14px 0 24px;
+  flex-direction: column;
   background: var(--side);
   -webkit-app-region: drag;
 }
+aside button,
 header button {
   -webkit-app-region: no-drag;
+}
+.top {
+  padding: 24px 24px 26px;
 }
 h1 {
   font-size: 30px;
@@ -87,15 +96,90 @@ h1 {
   font-weight: 800;
   letter-spacing: -0.03em;
 }
+nav {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+nav span {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  height: 54px;
+  margin-top: 3px;
+  border-radius: 14px;
+  background: var(--main);
+  transition: top 0.38s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+nav button {
+  position: relative;
+  height: 42px;
+  padding: 0 26px;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--muted);
+  transition:
+    height 0.3s var(--spring),
+    font-size 0.3s var(--spring);
+}
+nav button:hover {
+  color: var(--text);
+}
+nav button[aria-current] {
+  height: 60px;
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--on-main);
+}
+.island-key {
+  width: 54px;
+  height: 54px;
+  margin: auto 0 16px 16px;
+  border-radius: 16px;
+  display: grid;
+  place-items: center;
+  background: var(--off);
+  color: var(--muted);
+  transition:
+    transform 0.2s var(--spring),
+    background 0.2s,
+    color 0.2s;
+}
+.island-key[aria-pressed='true'] {
+  background: var(--main);
+  color: var(--on-main);
+}
+.island-key:active {
+  transform: scale(0.9);
+}
+.island-key svg {
+  width: 28px;
+}
+.body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+header {
+  height: 52px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  background: var(--side);
+  -webkit-app-region: drag;
+}
 .window-keys {
   margin-left: auto;
   display: flex;
   gap: 8px;
 }
 .window-keys button {
-  width: 40px;
-  height: 40px;
-  border-radius: 13px;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
   display: grid;
   place-items: center;
   background: var(--off);
@@ -118,29 +202,31 @@ h1 {
 main {
   flex: 1;
   min-height: 0;
+}
+.board {
   display: grid;
   grid-template-columns: repeat(8, minmax(0, 1fr));
   grid-template-rows: repeat(5, minmax(0, 1fr));
 }
-main > .music {
+.board > .music {
   grid-area: 1 / 1 / 4 / 5;
 }
-main > .timer {
+.board > .timer {
   grid-area: 1 / 5 / 4 / 8;
 }
-main.no-volume > .timer {
+.no-volume > .timer {
   grid-column-end: 9;
 }
-main > .volume {
+.board > .volume {
   grid-area: 1 / 8 / 4 / 9;
 }
-main > .system {
+.board > .system {
   grid-area: 4 / 1 / 6 / 5;
 }
-main > .awake {
+.board > .awake {
   grid-area: 4 / 5 / 6 / 6;
 }
-main > .red {
+.board > .red {
   grid-area: 4 / 6 / 6 / 9;
 }
 
@@ -272,8 +358,8 @@ main > .red {
   gap: 2.5cqh;
 }
 .keys button {
-  width: 17cqh;
-  height: 17cqh;
+  width: 15cqh;
+  height: 15cqh;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -281,8 +367,8 @@ main > .red {
   transition: transform 0.2s var(--spring);
 }
 .keys button.big {
-  width: 26cqh;
-  height: 26cqh;
+  width: 24cqh;
+  height: 24cqh;
 }
 .keys button:active:not(:disabled) {
   transform: scale(0.88);
@@ -309,6 +395,10 @@ main > .red {
   transition:
     opacity 0.2s,
     transform 0.2s var(--spring);
+}
+.pin.left {
+  right: auto;
+  left: 14px;
 }
 .m:not(.on) .pin {
   color: var(--c);
@@ -530,12 +620,7 @@ main > .red {
 [data-view='timer'] .m {
   height: 100%;
   border-radius: 26px;
-  -webkit-app-region: drag;
-}
-[data-view='music'] .m button,
-[data-view='timer'] .m button,
-[data-view='timer'] .dial {
-  -webkit-app-region: no-drag;
+  cursor: grab;
 }
 [data-view='music'] .pin,
 [data-view='timer'] .pin {
@@ -548,37 +633,69 @@ main > .red {
 }
 
 .holder {
-  display: flex;
-  justify-content: center;
+  --w: 64px;
+  --h: 14px;
+  --gap: 12px;
+}
+.holder:has(.small) {
+  --w: 220px;
+  --h: 38px;
+  --gap: 0px;
+}
+.holder:has(.held) {
+  --w: 120px;
+  --h: 38px;
+  --gap: 0px;
+}
+.holder:has(.big, .open) {
+  --w: 400px;
+  --h: 66px;
+  --gap: 0px;
+}
+.holder:has(.open) {
+  --w: 440px;
+}
+.holder:has(.two) {
+  --h: 128px;
+}
+.holder.glued {
+  --gap: 8px;
+}
+.holder.glued:has(.quiet) {
+  --w: 96px;
+  --h: 10px;
+  --gap: 0px;
 }
 #island {
-  width: 96px;
-  height: 10px;
-  border-radius: 0 0 10px 10px;
+  position: absolute;
+  left: clamp(0px, var(--at) - var(--w) / 2, 100% - var(--w));
+  top: var(--gap);
+  width: var(--w);
+  height: var(--h);
+  border-radius: min(var(--h) / 2, 33px);
   background: #000;
   color: #f5ecdf;
   overflow: hidden;
+  cursor: grab;
+  touch-action: none;
   transition:
+    left 0.45s var(--spring),
+    top 0.45s var(--spring),
+    bottom 0.45s var(--spring),
     width 0.45s var(--spring),
     height 0.45s var(--spring),
-    margin 0.45s var(--spring),
     border-radius 0.3s;
 }
-#island.small {
-  width: 220px;
-  height: 38px;
-  margin-top: 8px;
-  border-radius: 19px;
+.low #island {
+  top: auto;
+  bottom: var(--gap);
 }
-#island.big,
-#island.open {
-  width: 400px;
-  height: 66px;
-  margin-top: 8px;
-  border-radius: 33px;
+.glued #island.quiet {
+  border-radius: 0 0 10px 10px;
 }
-#island.two {
-  height: 128px;
+#island.held {
+  cursor: grabbing;
+  transition-property: width, height;
 }
 .row {
   height: 66px;
@@ -674,30 +791,24 @@ main > .red {
 .row-keys svg {
   width: 18px;
 }
+.mac .holder.glued {
+  --gap: 0px;
+}
+.mac .holder:has(.quiet) {
+  --w: 180px;
+  --h: 30px;
+}
+.mac .holder:has(.small) {
+  --w: 260px;
+}
 .mac #island {
-  width: 180px;
-  height: 30px;
-  margin-top: 0;
-  border-radius: 0 0 14px 14px;
-}
-.mac #island.small {
-  width: 260px;
-  height: 38px;
-}
-.mac #island.big,
-.mac #island.open {
-  width: 400px;
-  height: 66px;
-  border-radius: 0 0 26px 26px;
-}
-.mac #island.two {
-  height: 128px;
+  border-radius: 0 0 18px 18px;
 }
 
 .lights {
   display: flex;
   gap: 9px;
-  margin-right: 20px;
+  margin-bottom: 18px;
 }
 .lights button {
   width: 15px;
@@ -716,14 +827,14 @@ main > .red {
   outline-offset: 2px;
 }
 .mac header {
-  height: 52px;
+  height: 14px;
 }
 .mac h1 {
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
-.mac main {
+.mac .board {
   gap: 10px;
   padding: 12px;
 }
@@ -736,6 +847,209 @@ main > .red {
 }
 .mac .m.on {
   background-image: linear-gradient(#ffffff99, #fff0 55%);
+}
+
+main.clean {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 190px;
+}
+.side {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  background: var(--off);
+  color: var(--c);
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+.side.bin {
+  --c: var(--color-coral);
+}
+.side.keep {
+  --c: var(--color-green);
+}
+.side.hot {
+  background: var(--c);
+  color: var(--ink);
+}
+.side svg,
+.big-number svg {
+  overflow: visible;
+}
+.side svg {
+  width: 74px;
+}
+.side svg > *,
+.big-number svg > * {
+  transform-origin: 90% 30%;
+  transition: rotate 0.35s var(--spring);
+}
+.bin-open svg > rect {
+  rotate: 24deg;
+}
+.deck {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  padding-bottom: 60px;
+  background: var(--off2);
+}
+.card {
+  grid-area: 1/1;
+  position: relative;
+  width: 310px;
+  height: min(420px, 100% - 60px);
+  padding: 24px 26px;
+  border-radius: 32px;
+  display: flex;
+  flex-direction: column;
+  color: #201813;
+  cursor: grab;
+  touch-action: none;
+  box-shadow: 0 8px 30px #0004;
+  transition:
+    transform 0.4s var(--spring),
+    opacity 0.3s;
+}
+.card:active {
+  cursor: grabbing;
+}
+.card h2 {
+  font-size: 28px;
+  line-height: 1.05;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  flex-shrink: 0;
+}
+.picture {
+  flex: 1;
+  min-height: 0;
+  padding: 14px 0;
+  display: grid;
+  place-items: center end;
+}
+.picture svg {
+  height: min(100%, 120px);
+}
+.picture img {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: 0;
+  border-radius: 14px;
+  object-fit: contain;
+}
+.card b {
+  font-size: 54px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.card p {
+  margin-top: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  opacity: 0.75;
+}
+.tools {
+  position: absolute;
+  bottom: 18px;
+  display: flex;
+  gap: 12px;
+}
+.round {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--off);
+  color: var(--text);
+  transition: transform 0.2s var(--spring);
+}
+.round:active,
+.start:active,
+.empty:active {
+  transform: scale(0.9);
+}
+.round svg {
+  width: 24px;
+}
+.start {
+  width: 210px;
+  height: 210px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--color-green);
+  color: #201813;
+  transition: transform 0.2s var(--spring);
+}
+.start svg {
+  width: 96px;
+}
+.big-number {
+  display: grid;
+  justify-items: center;
+  font-size: 74px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-green);
+}
+.big-number svg {
+  width: 120px;
+  margin-bottom: 18px;
+}
+.big-number small {
+  margin-top: 10px;
+  font-size: 20px;
+  letter-spacing: 0;
+  font-weight: 700;
+  color: var(--muted);
+}
+.empty {
+  padding: 34px 48px;
+  border-radius: 40px;
+  background: var(--color-coral);
+  color: #201813;
+  transition: transform 0.2s var(--spring);
+}
+.lens {
+  animation: look 1.6s ease-in-out infinite;
+}
+.mac .clean {
+  gap: 10px;
+  padding: 0 12px 12px;
+}
+.mac .side {
+  border-radius: 18px;
+  box-shadow: 0 1px 3px #0002;
+}
+.mac .deck {
+  background: none;
+}
+.mac .side:not(.hot) {
+  color: #9a9aa3;
+}
+.mac .big-number:not(.empty) {
+  color: #1d1d1f;
+}
+.mac nav span,
+.mac .island-key {
+  border-radius: 9px;
 }
 
 dialog {
@@ -863,6 +1177,11 @@ dialog button:focus-visible {
 @keyframes spin {
   to {
     rotate: 360deg;
+  }
+}
+@keyframes look {
+  50% {
+    transform: translate(14px, 10px) rotate(-14deg);
   }
 }
 @keyframes bob {

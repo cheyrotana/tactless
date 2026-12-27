@@ -2,7 +2,7 @@
 
 ## Status
 
-Version 1 works: the panel, the island, music and timer with desktop widgets, volume, keep awake, system and Mac mode. The sidebar from the mockup arrives with Ports and Clean, because version 1 has only one screen. The next step is version 2.
+Version 1 works: the panel, the island, music and timer with desktop widgets, volume, keep awake, system and Mac mode. From version 2, Clean works too. The island can be hidden and dragged, and so can the widgets. Next: Ports, on a laptop.
 
 - `npm run dev` starts it, `npm run smoke` presses every control in the real app.
 - `helper/Helper.cs` is the Windows helper (music, volume, full-screen apps, pinning widgets to the desktop). The compiler that comes with Windows builds it, so nothing extra is installed.
@@ -21,7 +21,7 @@ Version 1 works: the panel, the island, music and timer with desktop widgets, vo
 - **Hidden tools:** a tool the PC can't use is not shown.
 - **Island:** a pill at the top of the screen, above other windows. Small when quiet, bigger when something happens.
 - **Widgets:** any block can also sit on the desktop.
-- **Clean:** reuses Tidy's scanner (`src/main/engine/space.ts` and `caches.ts`). Tidy has no swiping, so the swipe screen is new. Files go to the Recycle Bin.
+- **Clean:** reuses Tidy's scanner (`src/main/engine/space.ts` and `caches.ts`). Tidy has no swiping, so the swipe screen is new. Files go to the Recycle Bin, and only when the bin button is pressed: a swipe just marks them. It looks in Downloads, Desktop, temp and known caches, because nothing else is ever offered, and a full scan of both drives took over a minute. The user's own folders are read only to find which copy to keep.
 - **Ports:** shows device names, USB speed, monitor details, charging speed and battery health. Windows usually can't tell which side a port is on or the charger's full wattage, so the user places the ports once by plugging something into each.
 
 ## Mac mode

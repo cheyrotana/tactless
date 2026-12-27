@@ -4,12 +4,13 @@ import Island from './Island'
 import { Dock, MenuBar, Wall } from './MacScreen'
 import Panel from './Panel'
 import { Music, Timer } from './blocks'
-import { useHit } from './hooks'
+import { useDrag, useHit } from './hooks'
 
 export default function App({ view, first }: { view: View; first: State }): React.JSX.Element {
   const [state, setState] = useState(first)
   useEffect(() => window.api.onState(setState), [])
   useHit(view === 'island' || view === 'dock')
+  useDrag(view === 'music' || view === 'timer')
   useEffect(() => {
     document.documentElement.classList.toggle('mac', state.mac > 0)
   }, [state.mac])

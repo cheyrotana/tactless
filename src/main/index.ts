@@ -4,25 +4,34 @@ import {
   globalShortcut,
   ipcMain,
   Menu,
+  nativeImage,
   powerSaveBlocker,
   screen,
+  shell,
   Tray
 } from 'electron'
 import trayIcon from '../../resources/tray.png?asset'
+import { bytes } from '../shared/bytes'
 import { clock } from '../shared/clock'
 import type { Action, Mac, Note, Pinnable, State } from '../shared/types'
+import { startCleaner, type Computer } from './clean'
+import type { Cleaner } from './clean/cleaner'
 import { Helper, type HelperMessage } from './helper'
+import { ISLAND, placeIsland } from './island'
 import { load, save, type Saved } from './store'
 import { measure } from './system'
 import { Countdown } from './timer'
-import { islandBounds, openIsland, openMacScreen, openPanel, openWidget } from './windows'
+import { openIsland, openMacScreen, openPanel, openWidget } from './windows'
 
 const REOPEN_MS = 3000
+const COMPUTER_MS = 4000
 
 let saved: Saved
 let state: State
 let countdown: Countdown
 let helper: Helper
+let cleaner: Cleaner
+let computerFound: ((computer: Computer) => void) | null = null
 let tray: Tray | null = null
 let panel: BrowserWindow | null = null
 let island: BrowserWindow | null = null
@@ -30,6 +39,7 @@ let macScreen: ReturnType<typeof openMacScreen> | null = null
 let blocker = 0
 let fullscreen = false
 let quitting = false
+let grab: [number, number] = [0, 0]
 const widgets: Partial<Record<Pinnable, BrowserWindow>> = {}
 
 function send(channel: 'state' | 'note', value: State | Note): void {
@@ -66,12 +76,71 @@ function showPanel(): void {
   panel.focus()
 }
 
+function findIsland(): ReturnType<typeof placeIsland> {
+  const primary = screen.getPrimaryDisplay()
+  const { place } = saved.island
+  if (state.mac || !place) return placeIsland(null, state.mac ? primary.bounds : primary.workArea)
+  return placeIsland(place, screen.getDisplayNearestPoint({ x: place[0], y: place[1] }).workArea)
+}
+
+function moveIsland(): void {
+  const { bounds, place } = findIsland()
+  island?.setBounds(bounds)
+  update({ island: { ...state.island, ...place } })
+}
+
+function revealIsland(): void {
+  if (saved.island.shown && !fullscreen) island?.showInactive()
+  else island?.hide()
+}
+
+function setIsland(shown: boolean): void {
+  saved.island.shown = shown
+  save(saved)
+  update({ island: { ...state.island, shown } })
+  revealIsland()
+  buildTray()
+}
+
+function dragIsland(phase: 'start' | 'move' | 'end', x: number, y: number): void {
+  if (state.mac) return
+  saved.island.place = [x, y]
+  moveIsland()
+  if (phase !== 'end') return
+  if (state.island.glued && state.island.at === ISLAND.width / 2) {
+    const { workArea } = screen.getPrimaryDisplay()
+    const [left] = island!.getPosition()
+    if (left === Math.round(workArea.x + (workArea.width - ISLAND.width) / 2))
+      saved.island.place = null
+  }
+  save(saved)
+}
+
+function dragWidget(
+  window: BrowserWindow,
+  tool: Pinnable,
+  phase: 'start' | 'move' | 'end',
+  x: number,
+  y: number
+): void {
+  const { x: left, y: top, width, height } = window.getBounds()
+  if (phase === 'start') grab = [x - left, y - top]
+  const { workArea } = screen.getDisplayNearestPoint({ x, y })
+  const place: [number, number] = [
+    Math.min(workArea.x + workArea.width - width, Math.max(workArea.x, x - grab[0])),
+    Math.min(workArea.y + workArea.height - height, Math.max(workArea.y, y - grab[1]))
+  ]
+  window.setBounds({ x: place[0], y: place[1], width, height })
+  if (phase !== 'end') return
+  saved.places[tool] = place
+  save(saved)
+  pinToDesktop(window)
+}
+
 function showIsland(): void {
-  island = openIsland()
+  island = openIsland(findIsland().bounds)
   const opened = island
-  opened.once('ready-to-show', () => {
-    if (!fullscreen) opened.showInactive()
-  })
+  opened.once('ready-to-show', revealIsland)
   opened.on('closed', () => {
     island = null
     if (!quitting) setTimeout(showIsland, REOPEN_MS)
@@ -84,12 +153,6 @@ function showWidget(tool: Pinnable): void {
   widgets[tool] = window
   window.once('ready-to-show', () => {
     window.showInactive()
-    pinToDesktop(window)
-  })
-  window.on('moved', () => {
-    const [x, y] = window.getPosition()
-    saved.places[tool] = [x, y]
-    save(saved)
     pinToDesktop(window)
   })
   // The desktop owns widgets, so Windows closes them when Explorer restarts.
@@ -128,6 +191,7 @@ function setMac(to: Mac): void {
     macScreen = null
   }
   update({ mac: to })
+  moveIsland()
   if (to === 0) note('mac', 'Windows', 'Phew')
   else note('mac', 'Mac mode', to === 1 ? 'Sorry' : 'Very sorry')
 }
@@ -156,8 +220,9 @@ function setVolume(level: number, muted: boolean): void {
 function hear(message: HelperMessage): void {
   if (message.t === 'full') {
     fullscreen = message.on && state.mac !== 2
-    if (fullscreen) island?.hide()
-    else island?.showInactive()
+    revealIsland()
+  } else if (message.t === 'places') {
+    computerFound?.({ drives: message.drives, apps: message.apps })
   } else if (message.t === 'volume') {
     const before = state.volume
     const volume = message.none ? null : { level: message.level, muted: message.muted }
@@ -206,6 +271,39 @@ function act(action: Action, sender: BrowserWindow | null): void {
       return setWidget(action.tool, !saved.widgets[action.tool])
     case 'zoom':
       return note('mac', 'Zoom', 'No')
+    case 'island':
+      return setIsland(!saved.island.shown)
+    case 'island-timer':
+      saved.island.timer = !state.island.timer
+      save(saved)
+      return update({ island: { ...state.island, timer: saved.island.timer } })
+    case 'drag': {
+      const { phase, x, y } = action
+      if (!sender) return
+      if (sender === island) return dragIsland(phase, x, y)
+      for (const tool of ['music', 'timer'] as const)
+        if (sender === widgets[tool]) return dragWidget(sender, tool, phase, x, y)
+      return
+    }
+    case 'scan':
+      return void cleaner.scan()
+    case 'stop':
+      return cleaner.stop()
+    case 'swipe':
+      cleaner.swipe(action.path, action.to)
+      return save(saved)
+    case 'undo':
+      cleaner.undo()
+      return save(saved)
+    case 'empty':
+      return void cleaner.empty().then(() => {
+        const { moved } = cleaner.state
+        if (moved) note('clean', 'Recycle Bin', bytes(moved.size))
+      })
+    case 'reveal':
+      return cleaner.has(action.path) ? shell.showItemInFolder(action.path) : undefined
+    case 'open-bin':
+      return void shell.openExternal('shell:RecycleBinFolder')
     case 'window':
       if (action.what === 'show') return panel?.isFocused() ? panel.hide() : showPanel()
       if (action.what === 'hide') return panel?.hide()
@@ -213,6 +311,40 @@ function act(action: Action, sender: BrowserWindow | null): void {
     case 'hit':
       return sender?.setIgnoreMouseEvents(!action.on, { forward: true })
   }
+}
+
+function buildTray(): void {
+  tray?.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open Tactless', click: showPanel },
+      {
+        label: 'Island',
+        type: 'checkbox',
+        checked: saved.island.shown,
+        click: () => setIsland(!saved.island.shown)
+      },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() }
+    ])
+  )
+}
+
+const computer = (): Promise<Computer> =>
+  new Promise((done) => {
+    const nothing = setTimeout(() => done({ drives: [], apps: [] }), COMPUTER_MS)
+    computerFound = (found) => {
+      clearTimeout(nothing)
+      done(found)
+    }
+    helper.send('places')
+  })
+
+async function picture(path: string): Promise<string | null> {
+  if (!cleaner.has(path)) return null
+  const image = await nativeImage
+    .createThumbnailFromPath(path, { width: 256, height: 256 })
+    .catch(() => null)
+  return image && !image.isEmpty() ? image.toDataURL() : null
 }
 
 function start(): void {
@@ -225,10 +357,21 @@ function start(): void {
     awake: false,
     system: { on: saved.system, cpu: 0, memory: 0, disk: 0 },
     mac: 0,
-    widgets: { ...saved.widgets }
+    widgets: { ...saved.widgets },
+    clean: { phase: 'idle', files: 0, cards: [], choices: [], moved: null },
+    island: {
+      at: 0,
+      glued: true,
+      low: false,
+      shown: saved.island.shown,
+      timer: saved.island.timer ?? false
+    }
   }
+  state.island = { ...state.island, ...findIsland().place }
+  cleaner = startCleaner(saved.kept, computer, (clean) => update({ clean }))
 
   ipcMain.handle('state', () => state)
+  ipcMain.handle('picture', (_event, path: string) => picture(path))
   ipcMain.on('act', (event, action: Action) =>
     act(action, BrowserWindow.fromWebContents(event.sender))
   )
@@ -241,13 +384,7 @@ function start(): void {
   tray = new Tray(trayIcon)
   tray.setToolTip('Tactless')
   tray.on('click', showPanel)
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: 'Open Tactless', click: showPanel },
-      { type: 'separator' },
-      { label: 'Quit', click: () => app.quit() }
-    ])
-  )
+  buildTray()
 
   setInterval(() => {
     const done = countdown.finish()
@@ -258,7 +395,7 @@ function start(): void {
   setInterval(() => void readSystem(), 1500)
 
   const place = (): void => {
-    island?.setBounds(islandBounds())
+    moveIsland()
     if (state.mac === 2) setMac(1)
   }
   screen.on('display-metrics-changed', (_event, _display, changed) => {

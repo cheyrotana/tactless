@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { clock } from '../../shared/clock'
 import type { Note, State, Tool } from '../../shared/types'
 import { chime } from './chime'
-import { act } from './hooks'
+import { act, useDrag } from './hooks'
 import {
+  BinIcon,
   ClockIcon,
+  HideIcon,
   NextIcon,
   PauseIcon,
   PlayIcon,
@@ -16,7 +18,7 @@ import {
 
 const NOTE_MS = 2000
 const DONE_MS = 6000
-const OPEN_MS = 150
+const CLOSE_MS = 1000
 
 const FACES: Record<Tool, { color: string; icon: React.ReactNode }> = {
   music: { color: 'var(--color-pink)', icon: RecordIcon },
@@ -24,6 +26,7 @@ const FACES: Record<Tool, { color: string; icon: React.ReactNode }> = {
   timer: { color: 'var(--color-orange)', icon: ClockIcon },
   awake: { color: 'var(--color-purple)', icon: SwitchIcon },
   system: { color: 'var(--color-mint)', icon: null },
+  clean: { color: 'var(--color-green)', icon: BinIcon },
   mac: { color: 'var(--color-red)', icon: null }
 }
 
@@ -73,57 +76,77 @@ function useNote(): Note | null {
 export default function Island({ state }: { state: State }): React.JSX.Element {
   const note = useNote()
   const [open, setOpen] = useState(false)
-  const opening = useRef(0)
-  const { music, timer } = state
-  const ticking = timer.running || timer.left < timer.minutes * 60
+  const dragging = useDrag(true)
+  const closing = useRef(0)
+  const { music, timer, island: place } = state
+  const ticking = place.timer && (timer.running || timer.left < timer.minutes * 60)
   const songOn = music?.playing ?? false
 
   let shape = 'quiet'
   let rows: React.ReactNode = null
-  if (open) {
-    shape = music ? 'open two' : 'open'
+  if (dragging) {
+    shape = 'held'
+  } else if (open) {
+    const hide = (
+      <Key
+        label="Hide the island"
+        onClick={() => {
+          setOpen(false)
+          act({ do: 'island' })
+        }}
+      >
+        {HideIcon}
+      </Key>
+    )
+    const song = music || !place.timer
+    shape = song && place.timer ? 'open two' : 'open'
     rows = (
       <>
-        {music && (
+        {song && (
           <div className="row">
-            <Face tool="music" art={music.art} />
-            <b>{music.title || 'Music'}</b>
+            <Face tool="music" art={music?.art} />
+            <b>{music?.title || 'Music'}</b>
             <span className="row-keys">
               <Key
                 label="Previous"
-                disabled={!music.canPrev}
+                disabled={!music?.canPrev}
                 onClick={() => act({ do: 'music', what: 'prev' })}
               >
                 {PrevIcon}
               </Key>
               <Key
                 label={songOn ? 'Pause' : 'Play'}
+                disabled={!music}
                 onClick={() => act({ do: 'music', what: 'toggle' })}
               >
                 {songOn ? PauseIcon : PlayIcon}
               </Key>
               <Key
                 label="Next"
-                disabled={!music.canNext}
+                disabled={!music?.canNext}
                 onClick={() => act({ do: 'music', what: 'next' })}
               >
                 {NextIcon}
               </Key>
+              {!place.timer && hide}
             </span>
           </div>
         )}
-        <div className="row">
-          <Face tool="timer" />
-          <b>{ticking ? clock(timer) : `${timer.minutes} min`}</b>
-          <span className="row-keys">
-            <Key label={timer.running ? 'Pause' : 'Start'} onClick={() => act({ do: 'timer' })}>
-              {timer.running ? PauseIcon : PlayIcon}
-            </Key>
-          </span>
-        </div>
+        {place.timer && (
+          <div className="row">
+            <Face tool="timer" />
+            <b>{ticking ? clock(timer) : `${timer.minutes} min`}</b>
+            <span className="row-keys">
+              <Key label={timer.running ? 'Pause' : 'Start'} onClick={() => act({ do: 'timer' })}>
+                {timer.running ? PauseIcon : PlayIcon}
+              </Key>
+              {hide}
+            </span>
+          </div>
+        )}
       </>
     )
-  } else if (note) {
+  } else if (note && (note.tool !== 'timer' || place.timer)) {
     shape = 'big'
     rows = (
       <div className="row" key={note.tool}>
@@ -144,19 +167,23 @@ export default function Island({ state }: { state: State }): React.JSX.Element {
   }
 
   return (
-    <div className="holder">
+    <div
+      className={`holder ${place.glued ? 'glued' : ''} ${place.low ? 'low' : ''}`}
+      style={{ '--at': `${place.at}px` } as React.CSSProperties}
+    >
       <div
         id="island"
         data-hit
+        data-drag
         className={shape}
         role="status"
-        onMouseEnter={() => {
-          clearTimeout(opening.current)
-          opening.current = window.setTimeout(() => setOpen(true), OPEN_MS)
+        onClick={(event) => {
+          if (!(event.target as Element).closest('button')) setOpen(!open)
         }}
+        onMouseEnter={() => clearTimeout(closing.current)}
         onMouseLeave={() => {
-          clearTimeout(opening.current)
-          setOpen(false)
+          clearTimeout(closing.current)
+          closing.current = window.setTimeout(() => setOpen(false), CLOSE_MS)
         }}
       >
         {rows}

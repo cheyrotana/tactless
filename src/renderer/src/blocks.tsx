@@ -4,6 +4,7 @@ import type { Pinnable, State } from '../../shared/types'
 import { act } from './hooks'
 import {
   DesktopIcon,
+  IslandIcon,
   MutedIcon,
   NextIcon,
   PauseIcon,
@@ -44,7 +45,7 @@ export function Music({ state }: BlockProps): React.JSX.Element {
   const playing = music?.playing ?? false
   const label = playing ? 'Pause' : 'Play'
   return (
-    <section className={`m music ${playing ? 'on' : ''}`} aria-label="Music">
+    <section data-drag className={`m music ${playing ? 'on' : ''}`} aria-label="Music">
       <div className="rec">{music?.art && <img src={music.art} alt="" />}</div>
       <div
         className="arm"
@@ -108,7 +109,7 @@ export function Timer({ state }: BlockProps): React.JSX.Element {
   }
 
   return (
-    <section className={`m timer ${timer.running ? 'on' : ''}`} aria-label="Timer">
+    <section data-drag className={`m timer ${timer.running ? 'on' : ''}`} aria-label="Timer">
       <div
         className={`dial ${turned === null ? '' : 'held'}`}
         role="slider"
@@ -150,6 +151,16 @@ export function Timer({ state }: BlockProps): React.JSX.Element {
         <div className="hand" style={{ rotate: `${minutes * 6}deg` }} />
         <b className={text.length > 2 ? 'long' : ''}>{text}</b>
       </div>
+      <button
+        type="button"
+        className="pin left"
+        aria-label="Timer on the island"
+        title={state.island.timer ? 'Take off the island' : 'Put on the island'}
+        aria-pressed={state.island.timer}
+        onClick={() => act({ do: 'island-timer' })}
+      >
+        {IslandIcon}
+      </button>
       <Pin tool="timer" on={state.widgets.timer} />
     </section>
   )

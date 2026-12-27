@@ -1,0 +1,33 @@
+import { app } from 'electron'
+import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Pinnable } from '../shared/types'
+
+export type Saved = {
+  minutes: number
+  system: boolean
+  widgets: Record<Pinnable, boolean>
+  places: Partial<Record<Pinnable, [number, number]>>
+}
+
+const DEFAULTS: Saved = {
+  minutes: 25,
+  system: true,
+  widgets: { music: false, timer: false },
+  places: {}
+}
+
+const file = (): string => join(app.getPath('userData'), 'tactless.json')
+
+export function load(): Saved {
+  try {
+    return { ...structuredClone(DEFAULTS), ...JSON.parse(readFileSync(file(), 'utf8')) }
+  } catch {
+    return structuredClone(DEFAULTS)
+  }
+}
+
+export function save(saved: Saved): void {
+  writeFileSync(file() + '.new', JSON.stringify(saved, null, 2))
+  renameSync(file() + '.new', file())
+}

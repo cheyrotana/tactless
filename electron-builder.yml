@@ -1,0 +1,20 @@
+appId: com.cheyrotana.tactless
+productName: Tactless
+directories:
+  buildResources: build
+files:
+  - '!src/*'
+  - '!scripts/*'
+  - '!helper/*'
+  - '!mockups/*'
+  - '!*.md'
+  - '!electron.vite.config.ts'
+  - '!{.prettierignore,.prettierrc.yaml,.gitattributes,.editorconfig,.eslintcache,eslint.config.mjs}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+asarUnpack:
+  - resources/**
+win:
+  executableName: tactless
+nsis:
+  artifactName: ${name}-${version}-setup.${ext}
+npmRebuild: false

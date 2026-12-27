@@ -2,7 +2,11 @@
 
 ## Status
 
-Design only. The next step is version 1.
+Version 1 works: the panel, the island, music and timer with desktop widgets, volume, keep awake, system and Mac mode. The sidebar from the mockup arrives with Ports and Clean, because version 1 has only one screen. The next step is version 2.
+
+- `npm run dev` starts it, `npm run smoke` presses every control in the real app.
+- `helper/Helper.cs` is the Windows helper (music, volume, full-screen apps, pinning widgets to the desktop). The compiler that comes with Windows builds it, so nothing extra is installed.
+- Not tried yet: the installer (`npm run build:win`), a laptop, and more than one monitor.
 
 ## Versions
 

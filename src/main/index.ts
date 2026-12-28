@@ -872,6 +872,7 @@ function act(action: Action, sender: BrowserWindow | null): void {
     case 'close-picker':
       return picker?.hide()
     case 'window':
+      if (action.what === 'quit') return app.quit()
       return action.what === 'show' ? togglePanel() : panel?.hide()
     case 'shelve': {
       const paths = action.paths.filter((file) => path.isAbsolute(file) && existsSync(file))

@@ -11,7 +11,15 @@ import Clean from './Clean'
 import Inside, { LightBar, VolumeBar } from './Inside'
 import { Pin } from './blocks'
 import { act } from './hooks'
-import { IslandIcon, PauseIcon, PlayIcon, SearchIcon, UpdateIcon } from './icons'
+import {
+  CloseIcon,
+  IslandIcon,
+  MinimizeIcon,
+  PauseIcon,
+  PlayIcon,
+  SearchIcon,
+  UpdateIcon
+} from './icons'
 import { ALL, faceOf, find, TOOLS, usable } from './tools'
 import { ToolIcon } from './ToolIcon'
 
@@ -93,7 +101,7 @@ const FIRST: ToolId[] = [
   'top'
 ]
 const ROW = 98
-const EDGES = 14 * 2 + 50 + 10
+const EDGES = 8 + 14 + 38 + 50 + 10
 
 function useHeight(): number {
   const [height, setHeight] = useState(innerHeight)
@@ -338,6 +346,25 @@ export default function Panel({ state }: { state: State }): React.JSX.Element {
           </div>
         </main>
       )}
+      <div className="window-keys">
+        <button
+          type="button"
+          aria-label="Minimize"
+          title="Minimize"
+          onClick={() => act({ do: 'window', what: 'hide' })}
+        >
+          {MinimizeIcon}
+        </button>
+        <button
+          type="button"
+          className="quit"
+          aria-label="Close Tactless"
+          title="Close Tactless"
+          onClick={() => act({ do: 'window', what: 'quit' })}
+        >
+          {CloseIcon}
+        </button>
+      </div>
     </div>
   )
 }

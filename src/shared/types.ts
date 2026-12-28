@@ -275,7 +275,7 @@ export type Action =
   | { do: 'awake-during'; app: string }
   | { do: 'system' }
   | { do: 'pin'; tool: Pinnable }
-  | { do: 'window'; what: 'show' | 'hide' }
+  | { do: 'window'; what: 'show' | 'hide' | 'quit' }
   | { do: 'island' }
   | { do: 'island-tool'; tool: OnIsland }
   | { do: 'open'; tool: ToolId | null }

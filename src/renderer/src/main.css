@@ -54,11 +54,38 @@ img {
 
 .panel {
   height: 100%;
-  padding: 14px;
+  padding: 8px 14px 14px;
   display: flex;
   flex-direction: column;
   border-radius: 36px;
   background: var(--bg);
+}
+.window-keys {
+  order: -1;
+  flex-shrink: 0;
+  height: 38px;
+  padding-right: 6px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.window-keys button {
+  width: 40px;
+  height: 32px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+.window-keys svg {
+  width: 18px;
+}
+.window-keys button:hover {
+  background: var(--off2);
+  color: var(--text);
+}
+.window-keys .quit:hover {
+  background: var(--color-red);
 }
 .panel > main,
 .tool {

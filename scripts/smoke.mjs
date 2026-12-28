@@ -235,6 +235,14 @@ async function controls(panel, island) {
   )
   check('and keeps its size', placed.join() === later.join(), [placed, later])
   await panel.shot('panel')
+  await panel.press('Minimize')
+  await wait(200)
+  check(
+    'the panel can be minimized',
+    (await panel.run('document.visibilityState')) === 'hidden' && child.exitCode === null
+  )
+  await panel.run("window.api.act({ do: 'open', tool: null })")
+  await wait(300)
   await island.shot('island-quiet')
 
   await openTool(panel, 'Timer')
@@ -464,7 +472,7 @@ async function desk(panel, island) {
     await lens.mouse('mousePressed', 4, 4)
     await lens.mouse('mouseMoved', w * 0.3, h * 0.4)
     await lens.shot(`lens-${label.split(' ')[0].toLowerCase()}`)
-    await lens.mouse('mouseReleased', w * 0.6, h * 0.6)
+    await lens.mouse('mouseReleased', w * 0.6, h * 0.7)
   }
   await openTool(panel, 'Copy text')
   await box('Copy text from the screen')
@@ -856,12 +864,17 @@ try {
     await wait(100)
   await wait(2000)
   await { controls, desktop, desk, hands }[part](panel, island)
+  if (part === 'desktop') {
+    void panel.press('Close Tactless')
+    for (let i = 0; i < 50 && child.exitCode === null; i++) await wait(100)
+    check('its close button closes Tactless', child.exitCode === 0, child.exitCode)
+  }
 } catch (error) {
   failed++
   console.error(error)
 } finally {
   clearTimeout(limit)
-  const closed = new Promise((done) => child.once('exit', done))
+  const closed = child.exitCode === null ? once(child, 'exit') : null
   child.kill()
   training?.kill()
   await closed

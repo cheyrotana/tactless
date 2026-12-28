@@ -181,6 +181,8 @@ export const TextIcon = line(<path d="M5 8V5h14v3M12 5v14M9 19h6" />)
 export const PenIcon = solid(<path d="M16 2l6 6L8 22H2v-6z" />)
 export const UpdateIcon = line(<path d="M20 12a8 8 0 1 1-2.500-5.800M20 2v5.500h-5.500" />)
 
+export const MinimizeIcon = line(<path d="M5 12h14" />)
+
 export const BoltIcon = solid(<path d="M13 1L4 14h6l-1 9 10-14h-7z" />)
 
 export const MonitorIcon = solid(

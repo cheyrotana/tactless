@@ -3,8 +3,9 @@ import { join } from 'node:path'
 import icon from '../../resources/icon.png?asset'
 import type { Pinnable, View } from '../shared/types'
 
-const MENU_HEIGHT = 30
-const DOCK_HEIGHT = 110
+const PANEL_WIDTH = 412
+const PANEL_GAP = 12
+const PANEL_HEIGHT = 1040
 
 /** Its size, then how far it first sits from the right and from the top of the screen. */
 const WIDGETS: Record<Pinnable, [number, number, number, number]> = {
@@ -12,16 +13,12 @@ const WIDGETS: Record<Pinnable, [number, number, number, number]> = {
   timer: [224, 224, 376, 60],
   volume: [140, 224, 616, 60],
   awake: [276, 176, 772, 60],
-  mac: [276, 176, 1064, 60],
   system: [280, 330, 24, 300],
   repos: [390, 330, 320, 300],
   clips: [390, 330, 726, 300],
   battery: [336, 224, 24, 60],
-  alarm: [240, 224, 376, 60],
   off: [336, 224, 632, 60],
-  wifi: [336, 224, 24, 300],
   lid: [280, 224, 376, 300],
-  dark: [224, 224, 672, 300],
   mixer: [390, 260, 24, 60],
   spaces: [336, 260, 430, 60],
   top: [224, 224, 24, 340],
@@ -30,14 +27,8 @@ const WIDGETS: Record<Pinnable, [number, number, number, number]> = {
   colour: [224, 224, 24, 584],
   shot: [224, 224, 264, 584],
   read: [224, 224, 504, 584],
-  pad: [280, 224, 24, 60],
-  shapes: [336, 224, 320, 60],
-  numpad: [224, 260, 672, 60],
-  wheel: [280, 260, 24, 300],
   edge: [280, 200, 320, 300],
   codes: [336, 260, 616, 340],
-  sounds: [200, 200, 24, 580],
-  ear: [280, 200, 240, 580],
   shelf: [224, 200, 24, 60],
   event: [300, 200, 264, 60],
   away: [224, 200, 580, 60],
@@ -86,14 +77,27 @@ function openLayer(view: View, options: BrowserWindowConstructorOptions): Browse
 export function openPanel(): BrowserWindow {
   return open('panel', {
     title: 'Tactless',
-    width: 1240,
-    height: 720,
-    minWidth: 980,
-    minHeight: 540,
+    ...panelBounds(),
+    transparent: true,
+    resizable: false,
+    movable: false,
     maximizable: false,
+    minimizable: false,
     fullscreenable: false,
-    backgroundColor: '#201915'
+    skipTaskbar: true
   })
+}
+
+/** At the right edge of the screen the mouse is on. */
+export function panelBounds(): Electron.Rectangle {
+  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+  const height = Math.min(PANEL_HEIGHT, workArea.height - PANEL_GAP * 2)
+  return {
+    x: workArea.x + workArea.width - PANEL_WIDTH - PANEL_GAP,
+    y: workArea.y + workArea.height - PANEL_GAP - height,
+    width: PANEL_WIDTH,
+    height
+  }
 }
 
 export function openIsland(bounds: Electron.Rectangle): BrowserWindow {
@@ -118,21 +122,6 @@ export function openPicker(): BrowserWindow {
   return window
 }
 
-const WHEEL = 380
-
-export function openWheel({ x, y }: Electron.Point): BrowserWindow {
-  const window = openLayer('wheel-window', {
-    x: x - WHEEL / 2,
-    y: y - WHEEL / 2,
-    width: WHEEL,
-    height: WHEEL,
-    alwaysOnTop: true
-  })
-  window.setAlwaysOnTop(true, 'screen-saver')
-  window.setIgnoreMouseEvents(true)
-  return window
-}
-
 export function openLens(bounds: Electron.Rectangle): BrowserWindow {
   const window = open('lens', {
     ...bounds,
@@ -142,7 +131,7 @@ export function openLens(bounds: Electron.Rectangle): BrowserWindow {
     maximizable: false,
     skipTaskbar: true,
     enableLargerThanScreen: true,
-    backgroundColor: '#201915'
+    backgroundColor: '#17162b'
   })
   window.setAlwaysOnTop(true, 'screen-saver')
   return window
@@ -180,21 +169,4 @@ export function openWidget(view: Pinnable, place: [number, number] | undefined):
         workArea.y + Math.max(0, Math.min(top, workArea.height - height))
       ]
   return openLayer(view, { width, height, x, y })
-}
-
-export function openMacScreen(): Record<'wall' | 'menu' | 'dock', BrowserWindow> {
-  const { bounds } = screen.getPrimaryDisplay()
-  const wall = openLayer('wall', { ...bounds, transparent: false, backgroundColor: '#5b8def' })
-  const menu = openLayer('menu', { ...bounds, height: MENU_HEIGHT, alwaysOnTop: true })
-  const dock = openLayer('dock', {
-    ...bounds,
-    y: bounds.y + bounds.height - DOCK_HEIGHT,
-    height: DOCK_HEIGHT,
-    alwaysOnTop: true
-  })
-  menu.setIgnoreMouseEvents(true)
-  dock.setIgnoreMouseEvents(true, { forward: true })
-  menu.setAlwaysOnTop(true, 'screen-saver')
-  dock.setAlwaysOnTop(true, 'screen-saver')
-  return { wall, menu, dock }
 }

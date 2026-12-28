@@ -2,26 +2,15 @@ import { useEffect, useState } from 'react'
 import { PINNABLE, type Pinnable, type State, type View } from '../../shared/types'
 import { AlertsBlock, AwayBlock, BluetoothBlock, EventBlock, ShelfBlock } from './Around'
 import { Colour, Focus, Mixer, Read, Shots, Socket, Spaces, Top } from './Desk'
-import {
-  CodesBlock,
-  EarBlock,
-  EdgeBlock,
-  NumpadBlock,
-  PadBlock,
-  ShapesBlock,
-  SoundsBlock,
-  Wheel,
-  WheelBlock
-} from './Hands'
+import { CodesBlock, EdgeBlock } from './Hands'
 import Island from './Island'
 import { Lens, Shot } from './Lens'
-import { Dock, MenuBar, Wall } from './MacScreen'
 import Panel from './Panel'
 import Picker from './Picker'
-import { Alarm, Battery, Dark, Lid, Off, Wifi } from './Power'
+import { Battery, Lid, Off } from './Power'
 import Clipboard from './Clipboard'
 import Repos from './Repos'
-import { Awake, Music, RedButton, System, Timer, Volume } from './blocks'
+import { Awake, Music, System, Timer, Volume } from './blocks'
 import { useDrag, useHit } from './hooks'
 
 const WIDGETS: Record<Pinnable, (props: { state: State }) => React.JSX.Element> = {
@@ -32,13 +21,9 @@ const WIDGETS: Record<Pinnable, (props: { state: State }) => React.JSX.Element> 
   repos: Repos,
   clips: Clipboard,
   awake: Awake,
-  mac: RedButton,
   battery: Battery,
-  alarm: Alarm,
   off: Off,
-  wifi: Wifi,
   lid: Lid,
-  dark: Dark,
   mixer: Mixer,
   top: Top,
   focus: Focus,
@@ -47,14 +32,8 @@ const WIDGETS: Record<Pinnable, (props: { state: State }) => React.JSX.Element> 
   read: Read,
   socket: Socket,
   spaces: Spaces,
-  pad: PadBlock,
-  shapes: ShapesBlock,
-  numpad: NumpadBlock,
-  wheel: WheelBlock,
   edge: EdgeBlock,
   codes: CodesBlock,
-  sounds: SoundsBlock,
-  ear: EarBlock,
   shelf: ShelfBlock,
   event: EventBlock,
   away: AwayBlock,
@@ -66,12 +45,8 @@ const isWidget = (view: View): view is Pinnable => (PINNABLE as readonly View[])
 export default function App({ view, first }: { view: View; first: State }): React.JSX.Element {
   const [state, setState] = useState(first)
   useEffect(() => window.api.onState(setState), [])
-  useHit(view === 'island' || view === 'dock')
+  useHit(view === 'island')
   useDrag(isWidget(view) || view === 'shot-window')
-  useEffect(() => {
-    document.documentElement.classList.toggle('mac', state.mac > 0)
-  }, [state.mac])
-
   if (isWidget(view)) {
     const Widget = WIDGETS[view]
     return (
@@ -89,15 +64,7 @@ export default function App({ view, first }: { view: View; first: State }): Reac
       return <Picker state={state} />
     case 'lens':
       return <Lens />
-    case 'wheel-window':
-      return <Wheel state={state} />
     case 'shot-window':
       return <Shot />
-    case 'wall':
-      return <Wall />
-    case 'menu':
-      return <MenuBar />
-    case 'dock':
-      return <Dock state={state} />
   }
 }

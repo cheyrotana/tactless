@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { listPorts, sidesOf, watts, type Port, type PortKind } from '../../shared/ports'
+import { listPorts, sidesOf, type Port, type PortKind } from '../../shared/ports'
 import type { State } from '../../shared/types'
 import { act } from './hooks'
 import { BoltIcon, DriveIcon, HeadphonesIcon, MonitorIcon, NetworkIcon } from './icons'
 
 const FACES: Record<PortKind, { color: string; icon: React.ReactNode }> = {
-  power: { color: 'green', icon: BoltIcon },
+  power: { color: 'mint', icon: BoltIcon },
   usb: { color: 'blue', icon: DriveIcon },
   screen: { color: 'purple', icon: MonitorIcon },
   audio: { color: 'pink', icon: HeadphonesIcon },
@@ -36,7 +36,7 @@ function Cables({
   laptop: boolean
 }): React.JSX.Element {
   const [box, { width, height }] = useSize()
-  const scale = Math.min(1, (width - 90) / LAPTOP.width, (height - 40) / LAPTOP.height)
+  const scale = Math.min(1, (width - 40) / LAPTOP.width, (height - 40) / LAPTOP.height)
   const half = (LAPTOP.width / 2) * scale
   const tall = LAPTOP.height * scale
   const cable = (port: Port, side: number, i: number): React.JSX.Element => {
@@ -66,7 +66,7 @@ function Cables({
         <svg width={width} height={height} aria-hidden="true">
           {sides.map((ports, side) => ports.map((port, i) => cable(port, side, i)))}
           <g transform={`translate(${width / 2 - half} ${height / 2 - tall / 2}) scale(${scale})`}>
-            <rect width={LAPTOP.width} height={LAPTOP.height} rx="22" fill="#f5ecdf" />
+            <rect width={LAPTOP.width} height={LAPTOP.height} rx="22" fill="#b3b0d6" />
             {laptop ? (
               <>
                 {Array.from({ length: 40 }, (_, i) => (
@@ -77,15 +77,15 @@ function Cables({
                     width="22"
                     height="18"
                     rx="4"
-                    fill="#201813"
+                    fill="#1d1a33"
                   />
                 ))}
-                <rect x="94" y="128" width="110" height="70" rx="12" fill="#d9ccba" />
+                <rect x="94" y="128" width="110" height="70" rx="12" fill="#8a87b3" />
               </>
             ) : (
               <>
-                <circle cx="149" cy="107" r="66" fill="#201813" />
-                <circle cx="149" cy="107" r="22" fill="#d9ccba" />
+                <circle cx="149" cy="107" r="66" fill="#1d1a33" />
+                <circle cx="149" cy="107" r="22" fill="#8a87b3" />
               </>
             )}
           </g>
@@ -166,28 +166,6 @@ export default function Ports({ state }: { state: State }): React.JSX.Element {
     )
   }
 
-  const numbers: [string, string, string][] = battery
-    ? [
-        [
-          `${Math.min(100, Math.round((battery.left / battery.full) * 100))}%`,
-          battery.charging ? 'Charging' : battery.plugged ? 'Plugged in' : 'On battery',
-          'green'
-        ],
-        [
-          battery.rate === null ? '–' : watts(battery.rate),
-          battery.plugged ? 'Going in' : 'Going out',
-          'orange'
-        ],
-        [
-          battery.designed
-            ? `${Math.min(100, Math.round((battery.full / battery.designed) * 100))}%`
-            : '–',
-          'Battery health',
-          'pink'
-        ],
-        [`${(battery.volts / 1000).toFixed(1)} V`, 'Battery', 'blue']
-      ]
-    : []
   return (
     <main className="ports">
       <section ref={board} aria-label="Ports">
@@ -195,16 +173,6 @@ export default function Ports({ state }: { state: State }): React.JSX.Element {
         <Cables sides={sides} laptop={!!battery} />
         <div className="column">{sides[1].map((port, i) => block(port, 1, i))}</div>
       </section>
-      {battery && (
-        <div className="numbers">
-          {numbers.map(([value, label, color]) => (
-            <div key={label} style={{ '--c': `var(--color-${color})` } as React.CSSProperties}>
-              {value}
-              <small>{label}</small>
-            </div>
-          ))}
-        </div>
-      )}
     </main>
   )
 }

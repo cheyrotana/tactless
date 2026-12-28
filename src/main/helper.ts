@@ -8,6 +8,7 @@ export type DeskMessage =
   | { t: 'mixer'; apps: Desk['mixer'] }
   | { t: 'front'; app: string | null; top: boolean; raised: number; hidden: number }
   | { t: 'owner'; port: number; id: number; name: string }
+  | { t: 'windows'; list: App[] }
   | { t: 'layout'; list: Placed[] }
   | { t: 'read'; text: string }
   | { t: 'refused'; what: 'top' | 'stop' }
@@ -18,11 +19,7 @@ export type AroundMessage =
   | { t: 'bluetooth'; list: { name: string; level: number }[] }
   | { t: 'faces'; count: number }
 
-export type HandMessage =
-  | { t: 'held'; what: string | null }
-  | { t: 'moved'; x: number; y: number }
-  | { t: 'touch'; x: number; y: number; count: number }
-  | { t: 'edge'; side: 'right' | 'top'; by: number }
+export type HandMessage = { t: 'edge'; side: 'right' | 'top'; by: number }
 
 export type HelperMessage =
   | {
@@ -51,12 +48,6 @@ export type HelperMessage =
   | DeskMessage
   | HandMessage
   | AroundMessage
-  | { t: 'touchpad'; has: boolean }
-  | { t: 'numpad-off' }
-  | { t: 'key'; down: boolean; big: boolean }
-  | { t: 'has'; wifi: boolean; light: boolean }
-  | { t: 'wifi'; signal: number | null }
-  | { t: 'lux'; lux: number }
   | { t: 'lid'; was: [number, number] | null }
   | { t: 'apps'; list: App[] }
   | { t: 'ended'; name: string }
@@ -100,7 +91,7 @@ export class Helper {
   send(command: string): void {
     if (
       sandbox &&
-      !/^(pin|places|remember|apps|system|watch|ports|wifi|lux|self|find|layout|read|face)/.test(
+      !/^(pin|places|remember|apps|windows|system|watch|ports|self|find|layout|read|face)/.test(
         command
       )
     )
@@ -110,7 +101,7 @@ export class Helper {
 
   /** A setting that a restarted helper has to be told again. */
   set(
-    name: 'system' | 'watch' | 'ports' | 'wifi' | 'lux' | 'lid' | 'self' | 'hands' | 'codes',
+    name: 'system' | 'watch' | 'ports' | 'lid' | 'self' | 'hands' | 'codes' | 'keep',
     value: string
   ): void {
     if (this.standing.get(name) === value) return

@@ -67,21 +67,26 @@ try {
     state = await run('window.api.state()')
     await wait(200)
   }
-  const blocks = await run("document.querySelectorAll('.board > .m').length")
+  const press = (name) => run(`document.querySelector('[aria-label="${name}"]').click()`)
+  await press('All tools')
+  await wait(500)
+  const tools = await run("document.querySelectorAll('[data-tool]').length")
+  await press('Fewer tools')
+  await wait(500)
   // Only the helper program measures the network, so this also proves that it was installed.
   if (!state?.system.network) throw new Error('The helper is not running')
-  if (blocks < 7) throw new Error(`Only ${blocks} blocks are on the panel`)
+  if (tools < 15) throw new Error(`Only ${tools} tools are on the panel`)
   if (picture) {
     const { data } = await call('Page.captureScreenshot')
     writeFileSync(picture, Buffer.from(data, 'base64'))
   }
-  console.log(`ok  the installed app works, with ${blocks} blocks and its helper`)
+  console.log(`ok  the installed app works, with ${tools} tools and its helper`)
 
   if (newer) {
     for (let i = 0; i < 300 && !(await run('window.api.state()')).update; i++) await wait(200)
     const { update } = await run('window.api.state()')
     if (!update) throw new Error('The newer version was not downloaded')
-    void run(`document.querySelector('[aria-label="Update"]').click()`)
+    void press('Update')
     const ask = (command) =>
       execFileSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).trim()
     let version, running

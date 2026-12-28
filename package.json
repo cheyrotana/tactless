@@ -1,6 +1,6 @@
 {
   "name": "tactless",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "One Windows control panel with many small tools.",
   "main": "./out/main/index.js",

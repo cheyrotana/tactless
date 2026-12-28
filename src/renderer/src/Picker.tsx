@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { DEEDS, deedName } from '../../shared/hands'
 import { matches } from '../../shared/match'
 import type { Action, Picking, State } from '../../shared/types'
 import { unsaved } from '../../shared/unsaved'
@@ -13,8 +12,7 @@ const LABELS: Record<Picking, string> = {
   repos: 'Search repos',
   work: 'Search unsaved work',
   clips: 'Search the clipboard',
-  apps: 'Search apps',
-  deeds: 'Search what it does'
+  apps: 'Search apps'
 }
 
 type Row = { key: string; press: Action; face: React.ReactNode }
@@ -70,21 +68,11 @@ function List({ state }: { state: State }): React.JSX.Element {
           </>
         )
       }))
-  const findDeeds = (): Row[] =>
-    [...Object.keys(DEEDS), ...state.programs]
-      .filter((deed) => matches(query, deedName(deed)))
-      .slice(0, MOST)
-      .map((deed) => ({
-        key: deed,
-        press: { do: 'take-deed', deed },
-        face: <span>{deedName(deed)}</span>
-      }))
   const find = {
     repos: findRepos,
     work: findRepos,
     clips: findClips,
-    apps: findApps,
-    deeds: findDeeds
+    apps: findApps
   }
   const rows = find[picker.what]()
   const index = Math.min(at, rows.length - 1)

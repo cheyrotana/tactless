@@ -8,6 +8,7 @@ files:
   - '!helper/*'
   - '!mockups/*'
   - '!*.md'
+  - '!*.log'
   - '!.github/*'
   - '!next/**'
   - '!resources/*.old.exe'

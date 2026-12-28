@@ -5,7 +5,6 @@ import {
   ipcMain,
   Menu,
   nativeImage,
-  nativeTheme,
   net,
   powerMonitor,
   powerSaveBlocker,
@@ -20,13 +19,13 @@ import trayIcon from '../../resources/tray.png?asset'
 import { bytes } from '../shared/bytes'
 import { clock, span } from '../shared/clock'
 import { changesIn, listPorts, movePort, sidesOf } from '../shared/ports'
-import { deedName, HANDS, isDeed, type Hand, type Slot } from '../shared/hands'
-import { percentOf, ranLow, strength, wantsDark } from '../shared/power'
+import { HANDS, type Hand } from '../shared/hands'
+import { percentOf, ranLow } from '../shared/power'
 import {
+  ON_ISLAND,
   PINNABLE,
   type Action,
   type Keyed,
-  type Mac,
   type Mode,
   type Note,
   type Picking,
@@ -36,15 +35,15 @@ import {
   type Lens as LensWhat,
   type Pinnable,
   type Ports,
-  type Power,
   type PortSides,
+  type Power,
   type State
 } from '../shared/types'
 import { Awake } from './awake'
 import { Away } from './away'
 import { Bedtime } from './bedtime'
 import { nextEvent } from './calendar'
-import { findPrograms, HandReader } from './hands'
+import { HandReader } from './hands'
 import { Lens } from './lens'
 import { startCleaner, type Computer } from './clean'
 import type { Cleaner } from './clean/cleaner'
@@ -59,7 +58,7 @@ import { load, save, type Saved } from './store'
 import { measure } from './system'
 import { Countdown } from './timer'
 import { installUpdate, watchForUpdates } from './updates'
-import { openIsland, openMacScreen, openPanel, openPicker, openWheel, openWidget } from './windows'
+import { openIsland, openPanel, openPicker, openWidget, panelBounds } from './windows'
 
 const REOPEN_MS = 3000
 const COMPUTER_MS = 4000
@@ -67,7 +66,6 @@ const DAY = 24 * 60 * 60 * 1000
 const HOUR = 60 * 60 * 1000
 const WAVE_MS = 90
 const SETTLE_MS = 800
-const WALK = 200
 const SLOWEST_PEAK = 1e6
 const SHORTCUTS: Record<Keyed, string> = {
   clips: 'Control+Alt+V',
@@ -86,16 +84,12 @@ let state: State
 let countdown: Countdown
 let awake: Awake
 let bedtime: Bedtime
-let guard = 0
 let lens: Lens
 let savingSpace = 0
 let handReader: HandReader
 let toldEvent = ''
 let dropUntil: NodeJS.Timeout | undefined
 const away = new Away()
-let choosing: Slot | null = null
-let wheel: BrowserWindow | null = null
-let quietVolume: State['volume'] = null
 let light: number | null = null
 let peak = SLOWEST_PEAK
 let settling: NodeJS.Timeout | undefined
@@ -114,8 +108,8 @@ let computerFound: ((computer: Computer) => void)[] = []
 let remembered: (() => void) | null = null
 let tray: Tray | null = null
 let panel: BrowserWindow | null = null
+let panelHidden = 0
 let island: BrowserWindow | null = null
-let macScreen: ReturnType<typeof openMacScreen> | null = null
 let blocker = 0
 let fullscreen = false
 let quitting = false
@@ -148,25 +142,43 @@ function showPanel(): void {
     const opened = panel
     // The tests press through a debugger. A real mouse passing by would change their page.
     if (sandbox) opened.setIgnoreMouseEvents(true)
-    opened.once('ready-to-show', () => opened.show())
+    opened.once('ready-to-show', () => {
+      // Windows makes a new window a few pixels too wide on a scaled screen.
+      opened.setBounds(panelBounds())
+      opened.show()
+    })
     opened.on('close', (event) => {
       if (quitting) return
       event.preventDefault()
       opened.hide()
     })
+    opened.on('blur', () => {
+      if (sandbox) return
+      setTimeout(() => {
+        if (opened.isDestroyed() || BrowserWindow.getFocusedWindow()) return
+        panelHidden = Date.now()
+        opened.hide()
+      })
+    })
     opened.on('closed', () => (panel = null))
     return
   }
   void repos.check()
-  if (panel.isMinimized()) panel.restore()
+  panel.setBounds(panelBounds())
   panel.show()
   panel.focus()
+}
+
+/** Pressing the tray takes the focus away first, so by then the panel has just hidden itself. */
+function togglePanel(): void {
+  if (panel?.isFocused()) panel.hide()
+  else if (Date.now() - panelHidden > PANEL_AGAIN_MS) showPanel()
 }
 
 function findIsland(): ReturnType<typeof placeIsland> {
   const primary = screen.getPrimaryDisplay()
   const { place } = saved.island
-  if (state.mac || !place) return placeIsland(null, state.mac ? primary.bounds : primary.workArea)
+  if (!place) return placeIsland(null, primary.workArea)
   return placeIsland(place, screen.getDisplayNearestPoint({ x: place[0], y: place[1] }).workArea)
 }
 
@@ -210,7 +222,6 @@ function setIsland(shown: boolean): void {
 }
 
 function dragIsland(phase: 'start' | 'move' | 'end', x: number, y: number): void {
-  if (state.mac) return
   saved.island.place = [x, y]
   moveIsland()
   if (phase !== 'end') return
@@ -275,32 +286,6 @@ function setWidget(tool: Pinnable, on: boolean): void {
   if (on) showWidget(tool)
   else widgets[tool]?.close()
   update({ widgets: { ...saved.widgets } })
-}
-
-function setMac(to: Mac): void {
-  if (to === state.mac) return
-  if (to === 2) {
-    macScreen = openMacScreen()
-    const { wall, menu, dock } = macScreen
-    wall.once('ready-to-show', () => {
-      wall.showInactive()
-      pinToDesktop(wall)
-    })
-    for (const window of [menu, dock])
-      window.once('ready-to-show', () => {
-        window.showInactive()
-        island?.moveTop()
-      })
-    globalShortcut.register('Escape', () => setMac(0))
-  } else if (macScreen) {
-    globalShortcut.unregister('Escape')
-    for (const window of Object.values(macScreen)) if (!window.isDestroyed()) window.destroy()
-    macScreen = null
-  }
-  update({ mac: to })
-  moveIsland()
-  if (to === 0) note('mac', 'Windows', 'Phew')
-  else note('mac', 'Mac mode', to === 1 ? 'Sorry' : 'Very sorry')
 }
 
 function showAwake(quiet = false): void {
@@ -413,7 +398,6 @@ async function pick(what: Picking, byShortcut: boolean): Promise<void> {
     picker?.show()
     picker?.focus()
   }
-  if (what === 'deeds') update({ programs: findPrograms() })
   if (what === 'apps') {
     update({ apps: [] })
     helper.send('apps')
@@ -431,12 +415,14 @@ async function pick(what: Picking, byShortcut: boolean): Promise<void> {
 
 const setDesk = (change: Partial<Desk>): void => update({ desk: { ...state.desk, ...change } })
 
+const tellKeep = (): void => helper.set('keep', pack(saved.keep.map(({ name }) => name).join('\n')))
+
 const HIDE_MS = 220
+const PANEL_AGAIN_MS = 400
 
 async function openLens(what: LensWhat): Promise<void> {
   if (state.desk.lens) return lens.close()
   setDesk({ lens: what })
-  const back = panel?.isVisible() && !panel.isMinimized()
   picker?.hide()
   panel?.hide()
   island?.hide()
@@ -447,7 +433,6 @@ async function openLens(what: LensWhat): Promise<void> {
     setDesk({ lens: null })
   }
   revealIsland()
-  if (back) panel?.showInactive()
 }
 
 const namesOf = (spaces: Saved['spaces']): string[][] =>
@@ -472,6 +457,8 @@ function hearDesk(message: HelperMessage): message is DeskMessage {
     setDesk({ front: app === null ? null : { app, top }, raised, hidden })
     if (app && raised !== before.raised && top) note('top', app, 'On top')
     if (!hidden !== !before.hidden) note('focus', 'Focus', hidden ? `${hidden} hidden` : 'Off')
+  } else if (message.t === 'windows') {
+    setDesk({ open: message.list })
   } else if (message.t === 'owner') {
     const { port, id, name } = message
     setDesk({ port: { number: port, id, name } })
@@ -494,15 +481,12 @@ const setHands = (change: Partial<Hands>): void => update({ hands: { ...state.ha
 function tellHands(): void {
   const { on } = state.hands
   helper.set('codes', pack(saved.hands.codes.map((code) => code.join('\t')).join('\n')))
-  helper.set('hands', HANDS.filter((tool) => on[tool] && tool !== 'ear').join(','))
+  helper.set('hands', HANDS.filter((tool) => on[tool]).join(','))
 }
 
 function setHand(tool: Hand, on: boolean): void {
-  // The numpad takes the touchpad away, so it is never on by itself after a restart.
-  if (tool !== 'numpad') {
-    saved.hands.on = { ...saved.hands.on, [tool]: on }
-    save(saved)
-  }
+  saved.hands.on = { ...saved.hands.on, [tool]: on }
+  save(saved)
   setHands({ on: { ...state.hands.on, [tool]: on } })
   tellHands()
 }
@@ -514,60 +498,11 @@ function saveCodes(codes: Saved['hands']['codes']): void {
   tellHands()
 }
 
-function aimWheel(aim: number | null, held: string | null): void {
-  setHands({ aim })
-  if (!held) return wheel?.hide()
-  if (wheel?.isVisible()) return
-  const at = screen.getCursorScreenPoint()
-  if (!wheel) {
-    wheel = openWheel(at)
-    const opened = wheel
-    opened.once(
-      'ready-to-show',
-      () => state.hands.on.wheel && opened.webContents.send('state', state)
-    )
-    opened.on('closed', () => (wheel = null))
-  }
-  const { width, height } = wheel.getBounds()
-  wheel.setPosition(Math.round(at.x - width / 2), Math.round(at.y - height / 2))
-  wheel.showInactive()
-}
-
-function run(deed: string): void {
-  if (!isDeed(deed)) {
-    if (sandbox) appendFileSync(path.join(sandbox, 'opened.txt'), `${deed}\n`)
-    else void shell.openPath(deed)
-    return note('hands', deedName(deed), '')
-  }
-  switch (deed) {
-    case 'toggle':
-    case 'next':
-    case 'prev':
-      return act({ do: 'music', what: deed }, null)
-    case 'mute':
-      return act({ do: 'mute' }, null)
-    case 'focus':
-      return act({ do: 'focus' }, null)
-    case 'shot':
-    case 'read':
-    case 'colour':
-      return act({ do: 'lens', what: deed }, null)
-    case 'desktop':
-      return helper.send('chord 91+68')
-    case 'clips':
-    case 'repos':
-      return void pick(deed, true)
-    case 'panel':
-      return act({ do: 'window', what: 'show' }, null)
-    case 'lock':
-      return lockPc()
-  }
-}
-
 const setAround = (change: Partial<Around>): void =>
   update({ around: { ...state.around, ...change } })
 
 const DROP_MS = 400
+const DROP_DEEP = 236
 const MOST_SHELVED = 50
 const PARTIAL = /\.(crdownload|part|partial|download|opdownload|tmp|!ut|!qb)$|^~\$|^\./i
 const EVENT_NOTE_MS = 10 * 60_000
@@ -587,11 +522,8 @@ function hearDrag(on: boolean, x: number, y: number): void {
   const over = (at: Electron.Point): boolean => {
     if (!island?.isVisible()) return false
     const { bounds, place } = findIsland()
-    return (
-      Math.abs(at.x - bounds.x - place.at) < 220 &&
-      at.y >= bounds.y &&
-      at.y < bounds.y + bounds.height
-    )
+    const deep = place.low ? bounds.y + bounds.height - at.y : at.y - bounds.y
+    return Math.abs(at.x - bounds.x - place.at) < 220 && deep >= 0 && deep < DROP_DEEP
   }
   if (over(screen.screenToDipPoint({ x, y }))) return
   dropUntil = setInterval(() => {
@@ -714,36 +646,9 @@ function hearAround(message: HelperMessage): message is AroundMessage {
 
 const setPower = (change: Partial<Power>): void => update({ power: { ...state.power, ...change } })
 
-function setAlarm(alarm: Power['alarm']): void {
-  const before = state.power.alarm
-  if (alarm === before) return
-  if (before === 'off') guard = powerSaveBlocker.start('prevent-app-suspension')
-  if (alarm === 'off') powerSaveBlocker.stop(guard)
-  if (alarm === 'ringing') {
-    quietVolume = state.volume
-    setVolume(100, false, true)
-  } else if (before === 'ringing' && quietVolume) {
-    setVolume(quietVolume.level, quietVolume.muted, true)
-  }
-  setPower({ alarm })
-  keepLid()
-  note('alarm', 'Theft alarm', alarm === 'off' ? 'Off' : alarm === 'armed' ? 'On' : 'Unplugged')
-}
-
-function unplugged(): boolean {
-  if (state.power.alarm !== 'armed') return false
-  setAlarm('ringing')
-  return true
-}
-
-function keepLid(): void {
-  const { alarm, lid } = state.power
-  helper.set('lid', alarm !== 'off' ? '2' : lid ? '1' : '0')
-}
-
 function setLid(on: boolean): void {
   setPower({ lid: on })
-  keepLid()
+  helper.set('lid', on ? '1' : '0')
   note('lid', 'Closed lid', on ? 'Stays on' : 'Sleeps')
 }
 
@@ -769,7 +674,6 @@ function hearPorts(ports: Ports): void {
   const before = state.ports
   update({ ports })
   if (!before) return
-  if (before.battery?.plugged && ports.battery && !ports.battery.plugged && unplugged()) return
   if (before.battery && ports.battery && ranLow(before.battery, ports.battery, saved.warn)) {
     const level = percentOf(ports.battery)
     return note('battery', 'Battery', `${level}%`, { level, chime: true })
@@ -785,22 +689,10 @@ function hearPorts(ports: Ports): void {
 
 function hear(message: HelperMessage): void {
   if (hearDesk(message) || hearAround(message)) return
-  if (message.t === 'key') {
-    for (const window of [island, panel, widgets.sounds]) window?.webContents.send('key', message)
-  } else if (
-    message.t === 'held' ||
-    message.t === 'moved' ||
-    message.t === 'touch' ||
-    message.t === 'edge'
-  ) {
-    handReader.hear(message, state.hands.on.numpad)
-  } else if (message.t === 'touchpad') {
-    setHands({ touchpad: message.has })
-  } else if (message.t === 'numpad-off') {
-    setHand('numpad', false)
-    note('hands', 'Numpad', 'Off')
+  if (message.t === 'edge') {
+    handReader.edge(message.side, message.by)
   } else if (message.t === 'full') {
-    fullscreen = message.on && state.mac !== 2
+    fullscreen = message.on
     revealIsland()
   } else if (message.t === 'copied') {
     if (!message.secret) void heardCopy(message.files)
@@ -816,27 +708,6 @@ function hear(message: HelperMessage): void {
   } else if (message.t === 'ports') {
     const { battery, usb, screens, audio, cable } = message
     hearPorts({ battery, usb, screens, audio, cable })
-  } else if (message.t === 'has') {
-    const { wifi, dark } = state.power
-    setPower({
-      wifi: message.wifi ? (wifi ?? { on: false, trail: [], best: 0 }) : null,
-      dark: message.light ? (dark ?? { on: saved.dark, lux: 0 }) : null
-    })
-    if (message.light && saved.dark) helper.set('lux', '1')
-  } else if (message.t === 'wifi') {
-    const { wifi } = state.power
-    if (!wifi?.on) return
-    const trail = [...wifi.trail, message.signal ?? -100].slice(-WALK)
-    setPower({ wifi: { on: true, trail, best: Math.max(...trail.map(strength)) } })
-  } else if (message.t === 'lux') {
-    const { dark } = state.power
-    if (!dark?.on) return
-    setPower({ dark: { on: true, lux: message.lux } })
-    const wanted = wantsDark(message.lux)
-    if (wanted !== null && wanted !== nativeTheme.shouldUseDarkColors) {
-      helper.send(`dark ${wanted ? 1 : 0}`)
-      note('dark', wanted ? 'Dark' : 'Light', `${message.lux} lux`)
-    }
   } else if (message.t === 'lid') {
     saved.lidWas = message.was
     save(saved)
@@ -915,18 +786,24 @@ function act(action: Action, sender: BrowserWindow | null): void {
       save(saved)
       update({ system: { ...state.system, on: saved.system } })
       return void readSystem()
-    case 'mac':
-      return setMac(action.to)
     case 'pin':
       return setWidget(action.tool, !saved.widgets[action.tool])
-    case 'zoom':
-      return note('mac', 'Zoom', 'No')
     case 'island':
       return setIsland(!saved.island.shown)
-    case 'island-timer':
-      saved.island.timer = !state.island.timer
+    case 'island-tool': {
+      const { tools } = saved.island
+      const on = tools.includes(action.tool)
+      saved.island.tools = ON_ISLAND.filter((tool) =>
+        tool === action.tool ? !on : tools.includes(tool)
+      )
       save(saved)
-      return update({ island: { ...state.island, timer: saved.island.timer } })
+      return update({ island: { ...state.island, tools: saved.island.tools } })
+    }
+    case 'open':
+      update({ opened: { tool: action.tool, turn: state.opened.turn + 1 } })
+      return showPanel()
+    case 'light':
+      return state.hands.brightness === null ? undefined : handReader.setBrightness(action.level)
     case 'drag': {
       const { phase, x, y } = action
       if (!sender) return
@@ -995,9 +872,7 @@ function act(action: Action, sender: BrowserWindow | null): void {
     case 'close-picker':
       return picker?.hide()
     case 'window':
-      if (action.what === 'show') return panel?.isFocused() ? panel.hide() : showPanel()
-      if (action.what === 'hide') return panel?.hide()
-      return panel?.minimize()
+      return action.what === 'show' ? togglePanel() : panel?.hide()
     case 'shelve': {
       const paths = action.paths.filter((file) => path.isAbsolute(file) && existsSync(file))
       const old = state.around.shelf.filter((file) => !paths.includes(file.path))
@@ -1029,17 +904,14 @@ function act(action: Action, sender: BrowserWindow | null): void {
       return setAround({ alerts: saved.alerts })
     case 'hand':
       return setHand(action.tool, !state.hands.on[action.tool])
-    case 'choose-deed':
-      choosing = action.slot
-      return void pick('deeds', false)
-    case 'take-deed': {
-      picker?.hide()
-      const { deed } = action
-      if (!choosing || !(isDeed(deed) || state.programs.includes(deed))) return
-      saved.hands.slots = { ...saved.hands.slots, [choosing]: deed }
-      choosing = null
+    case 'place-port': {
+      if (!state.ports) return
+      const now = sidesOf(listPorts(state.ports), saved.ports)
+      const ids = now.map((side) => side.map(({ id }) => id)) as PortSides
+      if (!ids.flat().includes(action.id)) return
+      saved.ports = movePort(ids, action.id, action.side, action.at)
       save(saved)
-      return setHands({ slots: saved.hands.slots })
+      return update({ portSides: saved.ports })
     }
     case 'add-code': {
       const clean = (text: string): string => text.replace(/[\t\r]/g, ' ')
@@ -1050,12 +922,6 @@ function act(action: Action, sender: BrowserWindow | null): void {
     }
     case 'drop-code':
       return saveCodes(saved.hands.codes.filter(([each]) => each !== action.code))
-    case 'heard':
-      if (!state.hands.on.ear) return
-      return run(saved.hands.slots[action.what])
-    case 'deaf':
-      setHand('ear', false)
-      return note('hands', 'Microphone', 'Not allowed')
     case 'app-volume':
       if (!state.desk.mixer.some(({ name }) => name === action.name)) return
       return helper.send(
@@ -1065,6 +931,18 @@ function act(action: Action, sender: BrowserWindow | null): void {
       return helper.send('top')
     case 'focus':
       return helper.send(`focus ${state.desk.hidden ? 0 : 1}`)
+    case 'windows':
+      return helper.send('windows')
+    case 'keep-app': {
+      const { open, keep } = state.desk
+      const app = open.find(({ name }) => name === action.app)
+      const others = keep.filter(({ name }) => name !== action.app)
+      if (others.length === keep.length && !app) return
+      saved.keep = others.length < keep.length ? others : [...keep, app!]
+      save(saved)
+      setDesk({ keep: saved.keep })
+      return tellKeep()
+    }
     case 'lens':
       return void openLens(action.what)
     case 'close-lens':
@@ -1109,9 +987,6 @@ function act(action: Action, sender: BrowserWindow | null): void {
       saved.warn = Math.min(50, Math.max(5, Math.round(action.level)))
       save(saved)
       return setPower({ warn: saved.warn })
-    case 'alarm':
-      if (state.power.alarm !== 'off') return setAlarm('off')
-      return state.ports?.battery?.plugged ? setAlarm('armed') : undefined
     case 'off':
       bedtime.turn(!bedtime.state.on)
       setPower({ off: bedtime.state })
@@ -1121,31 +996,8 @@ function act(action: Action, sender: BrowserWindow | null): void {
       saved.off = [bedtime.state.hour, bedtime.state.minute]
       save(saved)
       return setPower({ off: bedtime.state })
-    case 'wifi': {
-      const { wifi } = state.power
-      if (!wifi) return
-      helper.set('wifi', wifi.on ? '0' : '1')
-      return setPower({ wifi: { on: !wifi.on, trail: [], best: 0 } })
-    }
     case 'lid':
       return setLid(!state.power.lid)
-    case 'dark': {
-      const { dark } = state.power
-      if (!dark) return
-      saved.dark = !dark.on
-      save(saved)
-      helper.set('lux', saved.dark ? '1' : '0')
-      return setPower({ dark: { on: saved.dark, lux: dark.lux } })
-    }
-    case 'place-port': {
-      if (!state.ports) return
-      const now = sidesOf(listPorts(state.ports), saved.ports)
-      const ids = now.map((side) => side.map(({ id }) => id)) as PortSides
-      if (!ids.flat().includes(action.id)) return
-      saved.ports = movePort(ids, action.id, action.side, action.at)
-      save(saved)
-      return update({ portSides: saved.ports })
-    }
     case 'update':
       return state.update ? installUpdate() : undefined
     case 'hit':
@@ -1235,11 +1087,8 @@ function start(): void {
     portSides: saved.ports,
     power: {
       warn: saved.warn,
-      alarm: 'off',
       off: bedtime.state,
-      lid: false,
-      wifi: null,
-      dark: null
+      lid: false
     },
     around: {
       shelf: [],
@@ -1251,15 +1100,11 @@ function start(): void {
       event: null,
       calendar: saved.calendar ? 'ok' : 'none'
     },
-    programs: [],
     hands: {
       on: Object.fromEntries(
         HANDS.map((tool) => [tool, saved.hands.on[tool] ?? false])
       ) as Hands['on'],
-      touchpad: false,
       brightness: null,
-      aim: null,
-      slots: saved.hands.slots,
       codes: saved.hands.codes
     },
     desk: {
@@ -1267,13 +1112,14 @@ function start(): void {
       front: null,
       raised: 0,
       hidden: 0,
+      open: [],
+      keep: saved.keep,
       lens: null,
       colour: null,
       shots: 0,
       port: null,
       spaces: namesOf(saved.spaces)
     },
-    mac: 0,
     update: null,
     widgets: { ...saved.widgets },
     clean: { phase: 'idle', files: 0, cards: [], choices: [], moved: null },
@@ -1282,8 +1128,9 @@ function start(): void {
       glued: true,
       low: false,
       shown: saved.island.shown,
-      timer: saved.island.timer ?? false
-    }
+      tools: saved.island.tools
+    },
+    opened: { tool: null, turn: 0 }
   }
   state.island = { ...state.island, ...findIsland().place }
   cleaner = startCleaner(
@@ -1307,23 +1154,17 @@ function start(): void {
   )
 
   handReader = new HandReader({
-    run,
     volume: () => state.volume?.level ?? null,
     setVolume: (level) => act({ do: 'volume', level }, null),
-    brightness: () => light,
-    send: (command) => helper.send(command),
-    digit: (digit) => helper.send(`digit ${pack(digit)}`),
-    aim: aimWheel,
-    note: (title, value) => note('hands', title, value),
-    slots: () => saved.hands.slots
+    send: (command) => helper.send(command)
   })
   helper = new Helper(hear)
+  tellKeep()
   tellHands()
   helper.set('system', saved.system ? '1' : '0')
   helper.set('ports', '1')
   helper.set('self', String(process.pid))
   if (saved.lidWas !== null) helper.send(`lid-was ${saved.lidWas}`)
-  powerMonitor.on('on-battery', unplugged)
   const locked = (now: boolean) => (): void => {
     away.reset()
     setAround({ away: { ...state.around.away, seen: false, locked: now } })
@@ -1359,7 +1200,7 @@ function start(): void {
 
   tray = new Tray(trayIcon)
   tray.setToolTip('Tactless')
-  tray.on('click', showPanel)
+  tray.on('click', togglePanel)
   buildTray()
 
   watchForUpdates((version) => {
@@ -1381,7 +1222,7 @@ function start(): void {
 
   const place = (): void => {
     moveIsland()
-    if (state.mac === 2) setMac(1)
+    if (panel?.isVisible()) panel.setBounds(panelBounds())
   }
   screen.on('display-metrics-changed', (_event, _display, changed) => {
     if (changed.includes('bounds') || changed.includes('scaleFactor')) place()
@@ -1403,14 +1244,9 @@ else {
   app.on('window-all-closed', () => {
     if (quitting) app.quit()
   })
-  // A broken screen must never leave the Mac picture covering Windows.
   app.on('render-process-gone', (_event, contents) => {
-    setMac(0)
     if (!contents.isDestroyed()) contents.reload()
   })
-  process.on('uncaughtException', (error) => {
-    console.error(error)
-    if (state?.mac) setMac(0)
-  })
+  process.on('uncaughtException', console.error)
   void app.whenReady().then(start)
 }

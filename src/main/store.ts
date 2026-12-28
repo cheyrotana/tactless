@@ -1,15 +1,18 @@
 import { app } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { FIRST_SLOTS, type Hand, type Slot } from '../shared/hands'
+import { type Hand } from '../shared/hands'
 import {
   PINNABLE,
+  type App,
+  type OnIsland,
   type Pinnable,
   type Placed,
   type PortSides,
   type Repo,
   type Way
 } from '../shared/types'
+import { islandOf, STARTERS } from './island'
 
 export type Saved = {
   minutes: number
@@ -17,7 +20,7 @@ export type Saved = {
   /** What the keep awake knob is set to. */
   awake: number
   widgets: Record<Pinnable, boolean>
-  island: { shown: boolean; timer?: boolean; place: [number, number] | null }
+  island: { shown: boolean; tools: OnIsland[]; place: [number, number] | null }
   /** Files the user chose to keep, and when. */
   kept: Record<string, number>
   clips: boolean
@@ -27,14 +30,14 @@ export type Saved = {
   ports: PortSides
   warn: number
   off: [number, number]
-  dark: boolean
   spaces: Placed[][]
+  /** The apps that stay open in Focus. */
+  keep: App[]
   calendar: string | null
   away: boolean
   alerts: boolean
   hands: {
     on: Partial<Record<Hand, boolean>>
-    slots: Record<Slot, string>
     codes: [string, string][]
   }
   /** What closing the lid did before Tactless changed it, plugged in and on battery. */
@@ -47,7 +50,7 @@ const DEFAULTS: Saved = {
   system: true,
   awake: 0,
   widgets: Object.fromEntries(PINNABLE.map((tool) => [tool, false])) as Saved['widgets'],
-  island: { shown: true, place: null },
+  island: { shown: true, tools: STARTERS, place: null },
   kept: {},
   clips: true,
   repos: [],
@@ -55,12 +58,12 @@ const DEFAULTS: Saved = {
   ports: [[], []],
   warn: 20,
   off: [1, 0],
-  dark: false,
   spaces: [[], [], []],
+  keep: [],
   calendar: null,
   away: false,
   alerts: true,
-  hands: { on: {}, slots: FIRST_SLOTS, codes: [] },
+  hands: { on: {}, codes: [] },
   lidWas: null,
   places: {}
 }
@@ -71,7 +74,14 @@ export function load(): Saved {
   try {
     const defaults = structuredClone(DEFAULTS)
     const saved: Partial<Saved> = JSON.parse(readFileSync(file(), 'utf8'))
-    return { ...defaults, ...saved, widgets: { ...defaults.widgets, ...saved.widgets } }
+    return {
+      ...defaults,
+      ...saved,
+      widgets: Object.fromEntries(
+        PINNABLE.map((tool) => [tool, saved.widgets?.[tool] ?? false])
+      ) as Saved['widgets'],
+      island: islandOf(saved.island ?? defaults.island)
+    }
   } catch {
     return structuredClone(DEFAULTS)
   }

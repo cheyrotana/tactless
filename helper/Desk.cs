@@ -65,6 +65,7 @@ static class Desk
     }
 
     [DllImport("user32.dll")] static extern bool EnumWindows(EachWindow each, IntPtr extra);
+    [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr window, EachWindow each, IntPtr extra);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr window);
@@ -87,6 +88,8 @@ static class Desk
     const uint STAY = 0x0001 | 0x0002 | 0x0010;
     static readonly HashSet<IntPtr> Raised = new HashSet<IntPtr>();
     static readonly List<IntPtr> Hidden = new List<IntPtr>();
+    static readonly Dictionary<IntPtr, uint> Framed = new Dictionary<IntPtr, uint>();
+    static HashSet<string> Kept = new HashSet<string>();
     static readonly object Gate = new object();
     static IntPtr front;
     static string lastFront;
@@ -145,7 +148,11 @@ static class Desk
         var now = GetForegroundWindow();
         if (now != IntPtr.Zero && IsReal(now)) front = now;
         if (!IsWindow(front)) front = IntPtr.Zero;
-        lock (Gate) Raised.RemoveWhere(window => !IsWindow(window));
+        lock (Gate)
+        {
+            Raised.RemoveWhere(window => !IsWindow(window));
+            foreach (var window in Framed.Keys.Where(window => !IsWindow(window)).ToList()) Framed.Remove(window);
+        }
         var line = "{\"t\":\"front\",\"app\":" + (front == IntPtr.Zero ? "null" : Helper.Json(NameOf(ProcessOf(front))))
             + ",\"top\":" + Helper.Json(front != IntPtr.Zero && IsOnTop(front))
             + ",\"raised\":" + Raised.Count + ",\"hidden\":" + Hidden.Count + "}";
@@ -172,23 +179,77 @@ static class Desk
         }
     }
 
+    /** Store apps all share one frame, so the app is looked up inside it. It is only in there while the window is open. */
+    static uint AppIn(IntPtr window)
+    {
+        var frame = ProcessOf(window);
+        if (!NameOf(frame).Equals("ApplicationFrameHost", StringComparison.OrdinalIgnoreCase)) return frame;
+        uint inside;
+        if (Framed.TryGetValue(window, out inside)) return inside;
+        EnumChildWindows(window, (child, extra) => { inside = ProcessOf(child); return inside == frame; }, IntPtr.Zero);
+        if (inside == 0 || inside == frame) return frame;
+        return Framed[window] = inside;
+    }
+
+    static string AppOf(IntPtr window) { return NameOf(AppIn(window)); }
+
+    static string FullName(uint id)
+    {
+        try
+        {
+            var name = FileVersionInfo.GetVersionInfo(PathOf(id)).FileDescription;
+            if (!string.IsNullOrWhiteSpace(name)) return name.Trim();
+        }
+        catch (Exception e) { Console.Error.WriteLine(e.Message); }
+        return NameOf(id);
+    }
+
+    public static void Open()
+    {
+        List<uint> apps;
+        lock (Gate) apps = Windows().Select(AppIn).Distinct().ToList();
+        var list = apps.Select(id => new { Name = NameOf(id), Id = id })
+            .Where(app => app.Name != "" && app.Name != "ApplicationFrameHost").GroupBy(app => app.Name).Select(group => group.First())
+            .Select(app => "{\"name\":" + Helper.Json(app.Name) + ",\"title\":" + Helper.Json(FullName(app.Id)) + "}");
+        Console.WriteLine("{\"t\":\"windows\",\"list\":[" + string.Join(",", list) + "]}");
+    }
+
+    /** The apps that stay when the rest is hidden. Without any, it is the window in front. */
+    public static void Keep(string names)
+    {
+        lock (Gate)
+        {
+            Kept = new HashSet<string>(names.Split(new[] { '\n' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
+            if (Hidden.Count > 0) HideOthers();
+        }
+    }
+
+    static void HideOthers()
+    {
+        var windows = Windows();
+        var chosen = windows.Where(window => Kept.Contains(AppOf(window))).ToList();
+        if (chosen.Count == 0 && front == IntPtr.Zero) return;
+        Func<IntPtr, bool> stays = window => chosen.Count > 0 ? chosen.Contains(window) : window == front;
+        for (var i = Hidden.Count - 1; i >= 0; i--)
+        {
+            if (!stays(Hidden[i])) continue;
+            ShowWindowAsync(Hidden[i], 4);
+            Hidden.RemoveAt(i);
+        }
+        foreach (var app in chosen.GroupBy(AppOf).Where(app => app.All(IsIconic))) ShowWindowAsync(app.First(), 4);
+        foreach (var window in windows.Where(window => !stays(window) && !IsIconic(window) && !Hidden.Contains(window)))
+            if (ShowWindowAsync(window, 7)) Hidden.Add(window);
+    }
+
     public static void Focus(bool on)
     {
         lock (Gate)
         {
-            if (on)
-            {
-                if (front == IntPtr.Zero || Hidden.Count > 0) return;
-                foreach (var window in Windows().Where(window => window != front && !IsIconic(window)))
-                    if (ShowWindowAsync(window, 7)) Hidden.Add(window);
-            }
-            else
-            {
-                // From the back to the front, so that they end up in the order they were in.
-                for (var i = Hidden.Count - 1; i >= 0; i--)
-                    if (IsWindow(Hidden[i]) && IsIconic(Hidden[i])) ShowWindowAsync(Hidden[i], 4);
-                Hidden.Clear();
-            }
+            if (on) { if (Hidden.Count == 0) HideOthers(); return; }
+            // From the back to the front, so that they end up in the order they were in.
+            for (var i = Hidden.Count - 1; i >= 0; i--)
+                if (IsWindow(Hidden[i]) && IsIconic(Hidden[i])) ShowWindowAsync(Hidden[i], 4);
+            Hidden.Clear();
         }
     }
 

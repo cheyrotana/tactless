@@ -27,7 +27,7 @@ const REASONS: Record<Why, { text: string; color: string; icon: React.ReactNode 
   installed: { text: 'Already installed', color: 'purple', icon: InstallerIcon },
   installer: { text: 'Old installer', color: 'purple', icon: InstallerIcon },
   old: { text: 'Not opened for a year', color: 'blue', icon: FileIcon },
-  project: { text: 'Old project', color: 'green', icon: CodeIcon }
+  project: { text: 'Old project', color: 'mint', icon: CodeIcon }
 }
 const PICTURED = /\.(png|jpe?g|gif|webp|bmp|heic|mp4|mkv|mov|avi|webm|m4v|exe)$/i
 const FAR = 90

@@ -97,9 +97,10 @@ export function Top({ state }: BlockProps): React.JSX.Element {
 }
 
 export function Focus({ state }: BlockProps): React.JSX.Element {
-  const { front, hidden } = state.desk
+  const { front, hidden, keep } = state.desk
   const on = hidden > 0
-  const label = on ? 'Bring the other windows back' : `Hide everything but ${front?.app ?? 'this'}`
+  const stays = keep.map(({ title }) => title).join(', ') || front?.app
+  const label = on ? 'Bring the other windows back' : `Hide everything but ${stays ?? 'this'}`
   return (
     <section className={`m focus ${on ? 'on' : ''}`} aria-label="Focus">
       <button
@@ -109,7 +110,7 @@ export function Focus({ state }: BlockProps): React.JSX.Element {
         aria-label={label}
         title={state.keys.focus ? `${label} (Ctrl+Alt+F)` : label}
         aria-pressed={on}
-        disabled={!on && !front}
+        disabled={!on && !stays}
         onClick={() => act({ do: 'focus' })}
       >
         <span className="stack">
@@ -117,7 +118,7 @@ export function Focus({ state }: BlockProps): React.JSX.Element {
           <i />
           <i />
         </span>
-        <b>{on ? `${hidden} hidden` : front?.app}</b>
+        <b>{on ? `${hidden} hidden` : stays}</b>
       </button>
       <Pin tool="focus" state={state} />
     </section>
@@ -250,20 +251,5 @@ export function Spaces({ state }: BlockProps): React.JSX.Element {
       ))}
       <Pin tool="spaces" state={state} />
     </section>
-  )
-}
-
-export default function Desk({ state }: { state: State }): React.JSX.Element {
-  return (
-    <main className="tools-board desk">
-      <Mixer state={state} />
-      <Spaces state={state} />
-      <Top state={state} />
-      <Focus state={state} />
-      <Socket state={state} />
-      <Colour state={state} />
-      <Shots state={state} />
-      <Read state={state} />
-    </main>
   )
 }

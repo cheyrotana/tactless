@@ -1,7 +1,7 @@
 import type { Rectangle } from 'electron'
-import type { IslandPlace } from '../shared/types'
+import { ON_ISLAND, type IslandPlace, type OnIsland } from '../shared/types'
 
-export const ISLAND = { width: 460, height: 236 }
+export const ISLAND = { width: 460, height: 420 }
 const HALF = 19
 const SNAP = 24
 
@@ -23,4 +23,15 @@ export function placeIsland(
   const left = clamp(x - width / 2, area.x, area.x + area.width - width)
   const top = glued ? area.y : low ? y + HALF - height : y - HALF
   return { bounds: { x: left, y: top, width, height }, place: { at: x - left, glued, low } }
+}
+
+export const STARTERS: OnIsland[] = ['volume', 'light', 'awake', 'focus', 'shot', 'clips']
+
+type Kept = { shown: boolean; tools: OnIsland[]; place: [number, number] | null }
+
+/** Up to 0.1.1 the timer was the only tool that could be on the island. */
+export function islandOf(island: Partial<Kept> & { timer?: boolean }): Kept {
+  const { shown = true, place = null, timer = false } = island
+  const tools = island.tools ?? (timer ? ['timer', ...STARTERS] : STARTERS)
+  return { shown, place, tools: ON_ISLAND.filter((tool) => tools.includes(tool)) }
 }

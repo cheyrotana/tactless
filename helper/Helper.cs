@@ -110,7 +110,7 @@ static class Helper
                 else if (line.StartsWith("files ")) Safely(() => WriteFiles(Decode(line.Substring(6)).Split('\n')));
                 else Commands.Add(line);
             }
-            Safely(() => Power.Stay(0));
+            Safely(() => Power.Stay(false));
             Safely(Desk.Leave);
             Environment.Exit(0);
         }) { IsBackground = true }.Start();
@@ -118,7 +118,6 @@ static class Helper
         new Thread(() => Safely(Around.Watch)) { IsBackground = true }.Start();
         new Thread(() => Safely(Around.WatchDrags)) { IsBackground = true }.Start();
         new Thread(() => Safely(Hands.Run)) { IsBackground = true }.Start();
-        new Thread(() => Safely(Power.Watch)) { IsBackground = true }.Start();
         new Thread(() => Safely(WatchLight)) { IsBackground = true }.Start();
 
         while (true)
@@ -169,19 +168,17 @@ static class Helper
             case "volume": Endpoint(v => v.SetMasterVolumeLevelScalar(int.Parse(part[1]) / 100f, IntPtr.Zero)); break;
             case "mute": Endpoint(v => v.SetMute(part[1] == "1", IntPtr.Zero)); break;
             case "places": Console.WriteLine("{\"t\":\"places\",\"drives\":[" + string.Join(",", Drives()) + "],\"apps\":[" + string.Join(",", Apps()) + "]}"); break;
-            case "lid": Power.Stay(int.Parse(part[1])); break;
+            case "lid": Power.Stay(part[1] == "1"); break;
             case "lid-was": Power.Repair(part[1].Split(',').Select(uint.Parse).ToArray()); break;
-            case "wifi": Power.Walking = part[1] == "1"; break;
-            case "lux": Power.Watching = part[1] == "1"; break;
-            case "dark": Power.Dark(part[1] == "1"); break;
             case "face": Around.Look(int.Parse(part[1]), int.Parse(part[2]), Convert.FromBase64String(part[3])); break;
             case "hands": Hands.Set(part[1]); break;
             case "codes": Hands.Codes(Decode(part[1])); break;
             case "chord": Hands.Chord(part[1]); break;
-            case "digit": Hands.Digit(Decode(part[1])); break;
             case "bright": Hands.Brightness(int.Parse(part[1])); break;
             case "self": Desk.Self = uint.Parse(part[1]); break;
             case "top": Desk.Top(); break;
+            case "windows": Desk.Open(); break;
+            case "keep": Desk.Keep(part.Length > 1 ? Decode(part[1]) : ""); break;
             case "focus": Desk.Focus(part[1] == "1"); break;
             case "app-volume": Desk.SetVolume(Decode(part[1]), int.Parse(part[2])); break;
             case "find": Desk.Find(int.Parse(part[1])); break;

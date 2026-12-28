@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import { span } from '../../shared/clock'
-import type { State } from '../../shared/types'
 import { Pin, type BlockProps } from './blocks'
 import { act } from './hooks'
 import {
@@ -186,17 +185,5 @@ export function AlertsBlock({ state }: BlockProps): React.JSX.Element {
       </button>
       <Pin tool="alerts" state={state} />
     </section>
-  )
-}
-
-export default function Around({ state }: { state: State }): React.JSX.Element {
-  return (
-    <main className="tools-board">
-      <ShelfBlock state={state} />
-      <EventBlock state={state} />
-      <AlertsBlock state={state} />
-      <AwayBlock state={state} />
-      <BluetoothBlock state={state} />
-    </main>
   )
 }

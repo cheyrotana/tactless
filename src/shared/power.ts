@@ -10,12 +10,3 @@ export function minutesLeft({ plugged, charging, left, full, rate }: Battery): n
 
 export const ranLow = (before: Battery, now: Battery, level: number): boolean =>
   !now.plugged && percentOf(now) <= level && (before.plugged || percentOf(before) > level)
-
-export const strength = (dbm: number): number => Math.min(100, Math.max(0, 2 * (dbm + 100)))
-
-const DARK_BELOW = 15
-const LIGHT_ABOVE = 60
-
-/** Null in between, so that a passing shadow does not make Windows flicker. */
-export const wantsDark = (lux: number): boolean | null =>
-  lux < DARK_BELOW ? true : lux > LIGHT_ABOVE ? false : null

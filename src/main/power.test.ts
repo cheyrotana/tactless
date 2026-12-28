@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { minutesLeft, percentOf, ranLow, strength, wantsDark } from '../shared/power'
+import { minutesLeft, percentOf, ranLow } from '../shared/power'
 import type { Battery } from '../shared/types'
 import { Bedtime } from './bedtime'
 
@@ -62,9 +62,4 @@ test('the clock wheels go round, and moving them while on moves the time', () =>
   bed.set(12, -55)
   now += 5 * 60_000
   expect(bed.check()).toBe('off')
-})
-
-test('signal and light', () => {
-  expect([-120, -100, -61, -50, -30].map(strength)).toEqual([0, 0, 78, 100, 100])
-  expect([5, 30, 200].map(wantsDark)).toEqual([true, null, false])
 })

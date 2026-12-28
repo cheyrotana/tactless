@@ -6,7 +6,6 @@ import { act } from './hooks'
 import {
   AppIcon,
   DesktopIcon,
-  IslandIcon,
   MutedIcon,
   NextIcon,
   PauseIcon,
@@ -146,16 +145,6 @@ export function Timer({ state }: BlockProps): React.JSX.Element {
         <div className="hand" style={{ rotate: `${minutes * 6}deg` }} />
         <b className={text.length > 2 ? 'long' : ''}>{text}</b>
       </div>
-      <button
-        type="button"
-        className="pin left"
-        aria-label="Timer on the island"
-        title={state.island.timer ? 'Take off the island' : 'Put on the island'}
-        aria-pressed={state.island.timer}
-        onClick={() => act({ do: 'island-timer' })}
-      >
-        {IslandIcon}
-      </button>
       <Pin tool="timer" state={state} />
     </section>
   )
@@ -316,24 +305,6 @@ export function System({ state }: BlockProps): React.JSX.Element {
         )}
       </button>
       <Pin tool="system" state={state} />
-    </section>
-  )
-}
-
-export function RedButton({ state }: BlockProps): React.JSX.Element {
-  return (
-    <section className="m red" aria-label="Do not press">
-      <button
-        type="button"
-        data-drag
-        className="all"
-        aria-label="Do not press"
-        title="Do not press"
-        onClick={() => act({ do: 'mac', to: state.mac === 0 ? 1 : state.mac === 1 ? 2 : 0 })}
-      >
-        <span />
-      </button>
-      <Pin tool="mac" state={state} />
     </section>
   )
 }

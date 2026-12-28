@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import { span } from '../../shared/clock'
-import { minutesLeft, percentOf, strength } from '../../shared/power'
-import type { State } from '../../shared/types'
+import { minutesLeft, percentOf } from '../../shared/power'
 import { Pin, type BlockProps } from './blocks'
 import { act } from './hooks'
-import { MoonIcon, SunIcon } from './icons'
 import { STEPS } from './steps'
 
 export function Battery({ state }: BlockProps): React.JSX.Element {
@@ -57,38 +55,6 @@ export function Battery({ state }: BlockProps): React.JSX.Element {
         <u style={{ left: `${level}%` }} />
       </div>
       <Pin tool="battery" state={state} />
-    </section>
-  )
-}
-
-export function Alarm({ state }: BlockProps): React.JSX.Element {
-  const { alarm } = state.power
-  const plugged = state.ports?.battery?.plugged ?? false
-  const [open, setOpen] = useState(false)
-  const on = alarm !== 'off'
-  const lifted = open || on
-  const label = !lifted ? 'Open the cover' : on ? 'Turn the alarm off' : 'Turn the alarm on'
-  return (
-    <section className={`m alarm ${on ? 'on' : ''} ${alarm}`} aria-label="Theft alarm">
-      <button
-        type="button"
-        data-drag
-        className="all"
-        aria-label={label}
-        title={!plugged && lifted && !on ? 'Plug in the charger first' : label}
-        aria-pressed={on}
-        disabled={lifted && !on && !plugged}
-        onClick={() => {
-          if (!lifted) return setOpen(true)
-          act({ do: 'alarm' })
-          setOpen(false)
-        }}
-        onBlur={() => setOpen(false)}
-      >
-        <span className="lever" />
-        <span className={`cover ${lifted ? 'up' : ''}`} />
-      </button>
-      <Pin tool="alarm" state={state} />
     </section>
   )
 }
@@ -153,43 +119,6 @@ export function Off({ state }: BlockProps): React.JSX.Element {
   )
 }
 
-const TRAIL = 32
-
-export function Wifi({ state }: BlockProps): React.JSX.Element {
-  const { on, trail, best } = state.power.wifi ?? { on: false, trail: [], best: 0 }
-  const now = trail.at(-1)
-  const share = now === undefined ? 0 : strength(now)
-  return (
-    <section className={`m wifi ${on ? 'on' : ''}`} aria-label="Wi-Fi walk">
-      <button
-        type="button"
-        data-drag
-        className="all"
-        aria-label="Wi-Fi walk"
-        title="Measure the Wi-Fi while you walk"
-        aria-pressed={on}
-        onClick={() => act({ do: 'wifi' })}
-      >
-        <h2>{on && now !== undefined ? `${share}%` : 'Wi-Fi'}</h2>
-        <span className="walk">
-          {Array.from({ length: TRAIL }, (_, i) => {
-            const dbm = on ? trail.at(i - TRAIL) : undefined
-            const height = dbm === undefined || i - TRAIL < -trail.length ? 0 : strength(dbm)
-            return (
-              <i
-                key={i}
-                className={height > 0 && height === best ? 'best' : ''}
-                style={{ height: `${Math.max(4, height)}%` }}
-              />
-            )
-          })}
-        </span>
-      </button>
-      <Pin tool="wifi" state={state} />
-    </section>
-  )
-}
-
 export function Lid({ state }: BlockProps): React.JSX.Element {
   const on = state.power.lid
   return (
@@ -208,40 +137,5 @@ export function Lid({ state }: BlockProps): React.JSX.Element {
       </button>
       <Pin tool="lid" state={state} />
     </section>
-  )
-}
-
-export function Dark({ state }: BlockProps): React.JSX.Element {
-  const { on, lux } = state.power.dark ?? { on: false, lux: 0 }
-  return (
-    <section className={`m dark ${on ? 'on' : ''}`} aria-label="Auto dark mode">
-      <button
-        type="button"
-        data-drag
-        className="all"
-        aria-label="Go dark with the room"
-        title="Go dark with the room"
-        aria-pressed={on}
-        onClick={() => act({ do: 'dark' })}
-      >
-        {lux < 40 ? MoonIcon : SunIcon}
-        <b>{on ? `${lux} lux` : ''}</b>
-      </button>
-      <Pin tool="dark" state={state} />
-    </section>
-  )
-}
-
-export default function Power({ state }: { state: State }): React.JSX.Element {
-  const laptop = !!state.ports?.battery
-  return (
-    <main className="tools-board">
-      {laptop && <Battery state={state} />}
-      {laptop && <Alarm state={state} />}
-      <Off state={state} />
-      {state.power.wifi && <Wifi state={state} />}
-      {laptop && <Lid state={state} />}
-      {state.power.dark && <Dark state={state} />}
-    </main>
   )
 }

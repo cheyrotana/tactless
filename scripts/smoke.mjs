@@ -144,6 +144,11 @@ async function attach(target) {
   return {
     run,
     mouse,
+    drop: async (files, x, y) => {
+      const data = { items: [], files, dragOperationsMask: 1 }
+      for (const type of ['dragEnter', 'dragOver', 'drop'])
+        await call('Input.dispatchDragEvent', { type, x, y, data })
+    },
     state: () => run('window.api.state()'),
     press: async (label) => {
       const found = `document.querySelector('[aria-label="${label}"]:is(button)')`
@@ -177,6 +182,26 @@ function check(name, ok, detail = '') {
   console.log(ok ? 'ok  ' : 'FAIL', part, at, name, ok ? '' : JSON.stringify(detail))
 }
 
+const back = async (panel) => {
+  await panel.run("document.querySelector('.back')?.click()")
+  await wait(200)
+}
+
+async function openTool(panel, name) {
+  await back(panel)
+  await panel.run(`document.querySelector('[aria-label="All tools"]')?.click()`)
+  await wait(200)
+  await panel.run(`(document.querySelector('[aria-label="Open ${name}"]') ??
+    document.querySelector('.tile [aria-label="${name}"]')).click()`)
+  await wait(300)
+}
+
+const home = async (panel) => {
+  await back(panel)
+  await panel.run(`document.querySelector('[aria-label="Fewer tools"]')?.click()`)
+  await wait(200)
+}
+
 async function controls(panel, island) {
   let state = await panel.state()
   check('volume is read from Windows', state.volume?.level >= 0, state.volume)
@@ -191,9 +216,28 @@ async function controls(panel, island) {
     network?.speed >= 0 && !!busiest?.name && biggest?.size > 1e6 && (gpu === null || gpu <= 100),
     state.system
   )
+  const place = () =>
+    panel.run(
+      '[outerWidth, outerHeight, screen.availLeft + screen.availWidth - screenX - outerWidth, screen.availTop + screen.availHeight - screenY - outerHeight]'
+    )
+  const placed = await place()
+  for (let i = 0; i < 4; i++) {
+    await panel.run("window.api.act({ do: 'window', what: 'hide' })")
+    await wait(120)
+    await panel.run("window.api.act({ do: 'open', tool: null })")
+    await wait(180)
+  }
+  const later = await place()
+  check(
+    'the panel stays in the right corner',
+    later.slice(2).every((gap) => gap > 4 && gap < 16),
+    later
+  )
+  check('and keeps its size', placed.join() === later.join(), [placed, later])
   await panel.shot('panel')
   await island.shot('island-quiet')
 
+  await openTool(panel, 'Timer')
   const dial = await panel.box('.dial')
   const middle = [dial.x + dial.w / 2, dial.y + dial.h / 2]
   await panel.mouse('mousePressed', middle[0], dial.y + 20)
@@ -209,7 +253,7 @@ async function controls(panel, island) {
     'the island leaves the timer out',
     !(await island.run("!!document.querySelector('.row i')"))
   )
-  await panel.press('Timer on the island')
+  await panel.press('Put on the island')
   await wait(500)
   await island.shot('island-small')
   check(
@@ -222,17 +266,20 @@ async function controls(panel, island) {
   await panel.key('ArrowUp')
   check('an arrow key moves the dial', (await panel.state()).timer.minutes === 16)
 
+  await home(panel)
   await panel.press('Keep awake')
   check('keep awake turns on', (await panel.state()).awake.on)
-  await panel.press('System')
+  await openTool(panel, 'Computer')
+  await panel.press('Computer')
   check('system turns off', !(await panel.state()).system.on)
   await panel.shot('panel-changed')
-  await panel.press('System')
+  await panel.press('Computer')
+  await openTool(panel, 'Keep awake')
   await panel.press('Keep awake')
-  await panel.run("document.querySelector('.awake .knob').focus()")
-  for (let i = 0; i < 3; i++) await panel.key('ArrowUp')
+  await panel.run('document.querySelector(\'[aria-label="How long"]\').focus()')
+  for (let i = 0; i < 4; i++) await panel.key('ArrowDown')
   state = await panel.state()
-  check('the knob sets how long', !state.awake.on && state.awake.minutes === 60, state.awake)
+  check('the bar sets how long', !state.awake.on && state.awake.minutes === 60, state.awake)
   await panel.press('Keep awake')
   state = await panel.state()
   check('and it counts down from there', state.awake.on && state.awake.left === 60, state.awake)
@@ -284,6 +331,7 @@ async function controls(panel, island) {
       state.repos.work[join(sandbox, 'Code', 'HRM', 'api')].changed === 1,
     state.repos
   )
+  await openTool(panel, 'Repos')
   await panel.run("document.querySelector('.knob').focus()")
   await panel.key('ArrowDown')
   check('the knob picks the next repo', (await panel.state()).repos.at === 1)
@@ -318,6 +366,7 @@ async function controls(panel, island) {
     rows
   )
   await picker.key('Escape')
+  await openTool(panel, 'Clipboard')
   await panel.press('Search the clipboard')
   await wait(400)
   await picker.shot('picker-clips')
@@ -337,17 +386,12 @@ async function controls(panel, island) {
   await panel.shot('panel-files')
   writeFileSync(board, 'something else')
   await wait(350)
-  await panel.run("document.querySelectorAll('.paper button')[1].click()")
+  await panel.run("document.querySelectorAll('.clips button')[1].click()")
   await wait(300)
   check('and can be copied again', readFileSync(board, 'utf8').split('\n').length === 2)
   await panel.press('Forget everything')
   check('and all of it forgotten', (await panel.state()).clips.list.length === 0)
 }
-
-const openPage = (panel, name) =>
-  panel.run(
-    `[...document.querySelectorAll('nav button')].find((b) => b.textContent === '${name}').click()`
-  )
 
 async function desk(panel, island) {
   const state = async () => (await panel.state()).desk
@@ -360,9 +404,7 @@ async function desk(panel, island) {
     return state()
   }
   writeFileSync(join(sandbox, 'screen.png'), await panel.picture())
-  await openPage(panel, 'Desk')
-  await wait(500)
-  await panel.shot('desk')
+  await openTool(panel, 'Port finder')
 
   const server = createServer().listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -376,6 +418,20 @@ async function desk(panel, island) {
   check('the program on a port is found', now.port?.id === process.pid, now.port)
   server.close()
 
+  await openTool(panel, 'Focus')
+  now = await until(({ open }) => open.length)
+  if (now.open.length) {
+    const [{ name, title }] = now.open
+    await panel.press(`Keep ${title} open`)
+    now = await until(({ keep }) => keep.length)
+    check('an app can be chosen to stay open in Focus', now.keep[0]?.name === name, now)
+    await wait(400)
+    await panel.shot('focus-keep')
+    await panel.press(`Keep ${title} open`)
+    check('and let go again', !(await until(({ keep }) => !keep.length)).keep.length)
+  }
+
+  await openTool(panel, 'Workspaces')
   await panel.press('Save the open windows here')
   now = await until(({ spaces }) => spaces[0].length)
   if (now.spaces[0].length) {
@@ -385,6 +441,7 @@ async function desk(panel, island) {
     check('and forgotten', !(await state()).spaces[0].length)
   }
 
+  await openTool(panel, 'Pick a colour')
   await panel.press('Copy a colour from the screen')
   let lens = await connect('lens')
   await until(({ lens: open }) => open === 'colour')
@@ -409,11 +466,13 @@ async function desk(panel, island) {
     await lens.shot(`lens-${label.split(' ')[0].toLowerCase()}`)
     await lens.mouse('mouseReleased', w * 0.6, h * 0.6)
   }
+  await openTool(panel, 'Copy text')
   await box('Copy text from the screen')
-  for (let i = 0; i < 100 && !/Panel/.test(readFileSync(board, 'utf8')); i++) await wait(100)
+  for (let i = 0; i < 100 && !/awake/i.test(readFileSync(board, 'utf8')); i++) await wait(100)
   const text = readFileSync(board, 'utf8')
-  check('text on the screen is copied', /Tactless/.test(text) && /Panel/.test(text), text)
+  check('text on the screen is copied', /Music/.test(text) && /awake/i.test(text), text)
 
+  await openTool(panel, 'Screenshot')
   await box('Pin a part of the screen')
   now = await until(({ shots }) => shots === 1)
   check('a part of the screen is pinned', now.shots === 1, now.shots)
@@ -446,16 +505,24 @@ async function around(panel, island) {
     join(sandbox, 'calendar.ics'),
     `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Networking class\r\nDTSTART:${at}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`
   )
-  await openPage(panel, 'Around')
-  await wait(400)
-  await panel.shot('around')
-
-  await panel.run(
-    `window.api.act({ do: 'shelve', paths: ${JSON.stringify([film, filmCopy, join(sandbox, 'gone.txt')])} })`
+  await island.run("document.querySelector('#island').click()")
+  await wait(500)
+  check(
+    'the shelf is on the island before it holds anything',
+    await island.run("!!document.querySelector('.shelf-empty')")
   )
+  await island.shot('island-shelf-empty')
+  const spot = await island.box('.shelf-empty')
+  await island.drop([film, filmCopy, join(sandbox, 'gone.txt')], spot.x + 40, spot.y + 20)
   let now = await until(({ shelf }) => shelf.length)
-  check('files wait on the shelf, and missing ones do not', now.shelf.length === 2, now.shelf)
+  check(
+    'files dropped on the island wait on the shelf, and missing ones do not',
+    now.shelf.length === 2,
+    now.shelf
+  )
 
+  await island.run("document.querySelector('#island').click()")
+  await wait(300)
   await panel.run("window.api.act({ do: 'calendar', link: 'https://example.test/me.ics' })")
   now = await until(({ event }) => event)
   check('the next event is found', now.event?.title === 'Networking class', now)
@@ -467,8 +534,20 @@ async function around(panel, island) {
   check('and the island says it', /Networking class[^]*8 min/.test(said), said)
   await island.shot('island-event')
 
+  await openTool(panel, 'Lock when I leave')
+  await island.run(`(() => {
+    const devices = navigator.mediaDevices
+    const ask = devices.getUserMedia.bind(devices)
+    window.asked = 0
+    devices.getUserMedia = async (what) => {
+      if (++window.asked === 1) throw new DOMException('Busy', 'NotReadableError')
+      return ask(what)
+    }
+  })()`)
   await panel.press('Lock when I walk away')
-  await wait(3500)
+  for (let i = 0; i < 60 && (await island.run('window.asked')) < 2; i++) await wait(100)
+  await wait(500)
+  check('a busy camera is asked again', (await island.run('window.asked')) >= 2)
   now = await state()
   check('the camera is watched without locking', now.away.on && !now.away.seen, now.away)
   await panel.shot('around-on')
@@ -485,31 +564,28 @@ async function around(panel, island) {
   await island.run("document.querySelector('#island').click()")
   await wait(600)
   await island.shot('island-shelf')
+  await openTool(panel, 'Shelf')
   await panel.press('Empty the shelf')
   check('the shelf can be emptied', !(await state()).shelf.length)
+  await openTool(panel, 'Next event')
   await panel.press('Forget the calendar')
   check('the calendar can be forgotten', (await state()).calendar === 'none')
 }
 
 async function hands(panel, island) {
   const state = async () => (await panel.state()).hands
-  const until = async (ok) => {
-    for (let i = 0; i < 60 && !ok(await state()); i++) await wait(100)
-    return state()
-  }
-  await openPage(panel, 'Hands')
-  await wait(500)
-  await panel.shot('hands')
-  const { on, touchpad } = await state()
+  const { on } = await state()
   check('nothing listens until it is asked to', !Object.values(on).some(Boolean), on)
 
-  const labels = await panel.run(
-    "[...document.querySelectorAll('.hands .pin.left')].map((key) => key.ariaLabel)"
-  )
-  check('every tool is there', labels.length === (touchpad ? 8 : 7), labels)
-  for (const label of labels) await panel.press(label)
+  const names = ['Edges', 'Short codes']
+  const turnAll = async () => {
+    await home(panel)
+    await panel.press('All tools')
+    for (const name of names) await panel.press(name)
+  }
+  await turnAll()
   let now = await state()
-  check('all of them turn on', Object.values(now.on).filter(Boolean).length === labels.length, now)
+  check('all of them turn on', Object.values(now.on).filter(Boolean).length === names.length, now)
 
   const type = (label, text) =>
     panel.run(`(() => {
@@ -517,6 +593,7 @@ async function hands(panel, island) {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${text}')
       input.dispatchEvent(new Event('input', { bubbles: true }))
     })()`)
+  await openTool(panel, 'Short codes')
   await type('Code', ';hi')
   await type('Text', 'Hello there')
   await panel.press('Save')
@@ -525,52 +602,31 @@ async function hands(panel, island) {
   await wait(400)
   await panel.shot('hands-on')
 
-  const slot = (name) => `document.querySelector('.hands [aria-label^="${name}:"]')`
-  await panel.run(`${slot('C')}.click()`)
-  const picker = await connect('picker')
-  for (let i = 0; i < 60 && !(await picker.run("!!document.querySelector('.found div')")); i++)
-    await wait(100)
-  await picker.shot('picker-deeds')
-  await picker.run(`(() => {
-    const input = document.querySelector('input')
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'lock the')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })()`)
-  for (let i = 0; i < 40; i++) {
-    if ((await picker.run("document.querySelectorAll('.found div').length")) === 1) break
-    await wait(100)
-  }
-  await picker.key('Enter')
-  now = await until(({ slots }) => slots.C === 'lock')
-  check('a letter can be given something else to do', now.slots.C === 'lock', now.slots)
-
-  await island.run("window.api.act({ do: 'heard', what: 'clap' })")
-  await wait(300)
-  const opened = join(sandbox, 'opened.txt')
-  check('a double clap runs its action', existsSync(opened) && /lock/.test(readFileSync(opened)))
+  await openTool(panel, 'Short codes')
   await panel.press('Forget ;hi')
   check('a code can be forgotten', !(await state()).codes.length)
-  for (const label of labels) await panel.press(label)
+  await turnAll()
   check('and all turn off again', !Object.values((await state()).on).some(Boolean))
   await around(panel, island)
 }
 
 async function desktop(panel, island) {
-  await panel.press('Timer on the island')
-  await panel.run(
-    `document.querySelectorAll('[aria-label="Put on the desktop"]').forEach((pin) => pin.click())`
-  )
+  for (const name of ['Music', 'Volume', 'Computer', 'Repos', 'Clipboard', 'Keep awake', 'Timer']) {
+    await openTool(panel, name)
+    await panel.press('Put on the desktop')
+  }
+  await panel.press('Put on the island')
   const music = await connect('music')
   const timer = await connect('timer')
   await wait(900)
   await music.shot('widget-music')
   await timer.shot('widget-timer')
   check(
-    'every block on the panel can be on the desktop',
-    (await views()).join() === 'awake,clips,island,mac,music,panel,repos,system,timer,volume',
+    'tools can be on the desktop',
+    (await views()).join() === 'awake,clips,island,music,panel,repos,system,timer,volume',
     await views()
   )
-  for (const name of ['volume', 'system', 'repos', 'clips', 'awake', 'mac']) {
+  for (const name of ['volume', 'system', 'repos', 'clips', 'awake']) {
     const widget = await connect(name)
     await widget.shot(`widget-${name}`)
     await widget.press('Take off the desktop')
@@ -599,16 +655,17 @@ async function desktop(panel, island) {
   const reopen = async () => {
     for (let i = 0; i < 4 && !(await opened()); i++) await click(await middleOf('#island'))
   }
-  await panel.press('Timer on the island')
+  const onIsland = (tool) => island.run(`!!document.querySelector('[data-key="${tool}"]')`)
+  await reopen()
+  check('the timer is on it', await onIsland('timer'))
+  await panel.press('Take off the island')
   await wait(500)
   await reopen()
-  check(
-    'and it can be taken off',
-    (await island.run("document.querySelectorAll('.row').length")) === 1
-  )
+  check('and it can be taken off', !(await onIsland('timer')))
   await island.shot('island-no-timer')
   await reopen()
-  await click([(await island.box('.row b')).x + 5, 30])
+  const rim = await island.box('#island')
+  await click([rim.x + rim.w / 2, rim.y + 3])
   check('a second click closes it', !(await opened()))
   for (let i = 0; i < 4 && (await panel.state()).island.shown; i++) {
     await reopen()
@@ -616,9 +673,30 @@ async function desktop(panel, island) {
     await wait(200)
   }
   check('its own button hides it', !(await panel.state()).island.shown)
+  await openTool(panel, 'Island')
+  const picks = await panel.run("document.querySelectorAll('.picks button').length")
+  check('most tools can be put on it', picks >= 20, picks)
+  const missing = "document.querySelectorAll('.picks [aria-pressed=false]')"
+  for (let left = await panel.run(`${missing}.length`); left > 0; left--) {
+    await panel.run(`${missing}[0].click()`)
+    for (let i = 0; i < 40 && (await panel.run(`${missing}.length`)) >= left; i++) await wait(25)
+  }
+  const chosen = (await panel.state()).island.tools.length
+  check('and all of them were', chosen === picks, [chosen, picks])
+  await panel.shot('tool-island')
+  await home(panel)
   await panel.press('Island')
   await wait(400)
   check('and it comes back closed', (await panel.state()).island.shown && !(await opened()))
+  await reopen()
+  const [low, high] = await island.run(`(() => {
+    const pill = document.querySelector('#island').getBoundingClientRect()
+    const last = document.querySelector('.tool-keys').getBoundingClientRect()
+    return [last.bottom, Math.min(pill.bottom, innerHeight)]
+  })()`)
+  check('all of them fit on it', low <= high + 1, [low, high])
+  await island.shot('island-full')
+  await openTool(panel, 'Mode')
 
   const mode = async (name) => {
     await panel.run(
@@ -672,51 +750,39 @@ async function desktop(panel, island) {
   check('a drag does not open it', !(await opened()))
   await wait(1800)
   await island.shot('island-floating')
+  await home(panel)
   await panel.press('Island')
   check('the island can be hidden', !(await panel.state()).island.shown)
   check('and it is off the screen', await island.run("document.visibilityState === 'hidden'"))
+  await home(panel)
   await panel.press('Island')
   check('and shown again', (await panel.state()).island.shown)
 
-  const page = (name) => openPage(panel, name)
   const phase = async (wanted) => {
     for (let i = 0; i < 150 && (await panel.state()).clean.phase !== wanted; i++) await wait(100)
     return (await panel.state()).clean
   }
-  await page('Power')
-  for (let i = 0; i < 60 && !(await panel.state()).power.wifi; i++) await wait(100)
-  const { ports: plugged, power } = await panel.state()
-  if (power.wifi) {
-    await panel.press('Wi-Fi walk')
-    for (let i = 0; i < 40 && !((await panel.state()).power.wifi.trail.length > 1); i++)
-      await wait(100)
-    const { wifi } = (await panel.state()).power
-    check('the Wi-Fi signal is measured', wifi.trail.length > 1 && wifi.best > 0, wifi)
-  }
+  const { ports: plugged } = await panel.state()
+  await openTool(panel, 'Turn off later')
   await panel.run("document.querySelector('[aria-label=Hour]').focus()")
   await panel.key('ArrowUp')
-  await panel.press('Turn off the PC at this time')
+  await panel.press('Turn off later')
   const { off } = (await panel.state()).power
   check('the PC can be told when to turn off', off.on && off.hour === 2 && off.minute === 0, off)
   if (plugged?.battery) {
+    await openTool(panel, 'Closed lid')
     await panel.press('Stay on with the lid shut')
     check('the lid can be told to do nothing', (await panel.state()).power.lid)
-    if (plugged.battery.plugged) {
-      await panel.press('Open the cover')
-      check('the alarm is safe under its cover', (await panel.state()).power.alarm === 'off')
-      await panel.press('Turn the alarm on')
-      check('and is set from below it', (await panel.state()).power.alarm === 'armed')
-    }
     await wait(500)
     await panel.shot('power-on')
-    if (plugged.battery.plugged) await panel.press('Turn the alarm off')
     await panel.press('Stay on with the lid shut')
   }
-  await panel.press('Turn off the PC at this time')
+  await openTool(panel, 'Turn off later')
+  await panel.press('Turn off later')
   await wait(500)
   await panel.shot('power')
   check('nothing on it was left on', !(await panel.state()).power.off.on)
-  await page('Ports')
+  await openTool(panel, 'Plugged in')
   for (let i = 0; i < 60 && !(await panel.state()).ports; i++) await wait(100)
   await wait(900)
   await panel.shot('ports')
@@ -733,7 +799,7 @@ async function desktop(panel, island) {
   await panel.key('ArrowRight')
   const moved = await plugs()
   check('a port can move to the other side', moved[1] === spots[1] + 1, [spots, moved])
-  await page('Clean')
+  await openTool(panel, 'Clean up')
   await wait(500)
   await panel.shot('clean-start')
   await panel.press('Look for files to clean')
@@ -781,35 +847,12 @@ async function desktop(panel, island) {
     'one copy and the cache are still there',
     existsSync(cache) && [film, filmCopy, secondCopy].filter(existsSync).length === 1
   )
-  await page('Panel')
-  await wait(400)
-  await panel.shot('panel-sidebar')
-
-  await panel.press('Do not press')
-  await wait(500)
-  check('first press makes a Mac window', (await panel.state()).mac === 1)
-  check('the joke is shown', await panel.run("!!document.querySelector('dialog[open]')"))
-  await panel.shot('mac-window')
-  await panel.run("document.querySelector('dialog .go').click()")
-  await wait(200)
-  await panel.press('Do not press')
-  const dock = await connect('dock')
-  await wait(1500)
-  check('second press covers the screen', (await views()).join().includes('dock'), await views())
-  await dock.shot('mac-dock')
-  await (await connect('menu')).shot('mac-menu')
-  await island.shot('mac-island')
-  if (shots) await wait(Number(process.env.HOLD ?? 0))
-  await dock.press('Bin the Mac')
-  await wait(500)
-  check('the bin brings Windows back', (await panel.state()).mac === 0)
-  check('no Mac window is left', !/wall|menu|dock/.test((await views()).join()), await views())
 }
 
 try {
   const panel = await connect('panel')
   const island = await connect('island')
-  for (let i = 0; i < 100 && !(await panel.run("!!document.querySelector('nav button')")); i++)
+  for (let i = 0; i < 100 && !(await panel.run("!!document.querySelector('.tile')")); i++)
     await wait(100)
   await wait(2000)
   await { controls, desktop, desk, hands }[part](panel, island)

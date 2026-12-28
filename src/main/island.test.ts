@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { ISLAND, placeIsland } from './island'
+import { ISLAND, islandOf, placeIsland, STARTERS } from './island'
 
 const area = { x: 0, y: 0, width: 1920, height: 1032 }
 
@@ -18,5 +18,18 @@ test('snaps back to the top and the middle when dropped close to them', () => {
 test('opens upwards in the lower half, and never leaves the screen', () => {
   const { bounds, place } = placeIsland([5000, 5000], area)
   expect(place).toEqual({ at: 460, glued: false, low: true })
-  expect(bounds).toEqual({ x: 1460, y: 796, ...ISLAND })
+  expect(bounds).toEqual({ x: 1460, y: 612, ...ISLAND })
+})
+
+test('an island saved by an older version gets the first tools, and keeps its timer', () => {
+  expect(islandOf({ shown: false, timer: true, place: [5, 6] })).toEqual({
+    shown: false,
+    place: [5, 6],
+    tools: ['timer', ...STARTERS]
+  })
+  expect(islandOf({ timer: false }).tools).toEqual(STARTERS)
+})
+
+test('an island emptied by hand stays empty', () => {
+  expect(islandOf({ tools: [] }).tools).toEqual([])
 })

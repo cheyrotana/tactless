@@ -16,7 +16,6 @@ const api: Api = {
   seen: () => ipcRenderer.invoke('seen'),
   act: (action) => ipcRenderer.send('act', action),
   onState: listen('state'),
-  onKey: listen('key'),
   onNote: listen('note')
 }
 

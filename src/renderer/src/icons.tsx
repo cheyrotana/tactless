@@ -195,6 +195,20 @@ export const NetworkIcon = solid(
 export const PlugIcon = solid(
   <path d="M7 2h3v5h4V2h3v5h2v5a7 7 0 0 1-5.500 6.800V22h-3v-3.200A7 7 0 0 1 5 12V7h2z" />
 )
+export const MoonIcon = solid(<path d="M20 14.500A9 9 0 0 1 9.500 4a9 9 0 1 0 10.500 10.500z" />)
+export const BatteryIcon = solid(
+  <path
+    fillRule="evenodd"
+    d="M4 6h14a3 3 0 0 1 3 3v.5h2v5h-2v.5a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3zm0 3v6h8V9z"
+  />
+)
+export const PowerIcon = line(<path d="M12 3v9M6.500 7a8 8 0 1 0 11 0" />)
+export const LaptopIcon = solid(
+  <>
+    <rect x="4" y="4" width="16" height="11" rx="2" />
+    <rect x="1" y="17" width="22" height="3.500" rx="1.700" />
+  </>
+)
 export const UpdateIcon = line(<path d="M20 12a8 8 0 1 1-2.500-5.800M20 2v5.500h-5.500" />)
 export const SunIcon = (
   <svg viewBox="0 0 24 24" aria-hidden="true">

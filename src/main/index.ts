@@ -5,17 +5,21 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
+  powerMonitor,
   powerSaveBlocker,
   screen,
   shell,
   Tray
 } from 'electron'
-import { existsSync } from 'node:fs'
+import { spawn } from 'node:child_process'
+import { appendFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import trayIcon from '../../resources/tray.png?asset'
 import { bytes } from '../shared/bytes'
 import { clock, span } from '../shared/clock'
 import { changesIn, listPorts, movePort, sidesOf } from '../shared/ports'
+import { percentOf, ranLow, strength, wantsDark } from '../shared/power'
 import {
   PINNABLE,
   type Action,
@@ -26,10 +30,12 @@ import {
   type Picking,
   type Pinnable,
   type Ports,
+  type Power,
   type PortSides,
   type State
 } from '../shared/types'
 import { Awake } from './awake'
+import { Bedtime } from './bedtime'
 import { startCleaner, type Computer } from './clean'
 import type { Cleaner } from './clean/cleaner'
 import { Clips } from './clips'
@@ -51,6 +57,7 @@ const DAY = 24 * 60 * 60 * 1000
 const HOUR = 60 * 60 * 1000
 const WAVE_MS = 90
 const SETTLE_MS = 800
+const WALK = 200
 const SLOWEST_PEAK = 1e6
 const SHORTCUTS: Record<Keyed, string> = {
   clips: 'Control+Alt+V',
@@ -64,6 +71,9 @@ let saved: Saved
 let state: State
 let countdown: Countdown
 let awake: Awake
+let bedtime: Bedtime
+let guard = 0
+let quietVolume: State['volume'] = null
 let light: number | null = null
 let peak = SLOWEST_PEAK
 let settling: NodeJS.Timeout | undefined
@@ -374,8 +384,8 @@ async function pick(what: Picking, byShortcut: boolean): Promise<void> {
       setTimeout(done, 200)
       helper.send('remember')
     })
+  update({ picker: { what, turn: state.picker.turn + 1 } })
   const show = (): void => {
-    update({ picker: { what, turn: state.picker.turn + 1 } })
     picker?.show()
     picker?.focus()
   }
@@ -394,15 +404,73 @@ async function pick(what: Picking, byShortcut: boolean): Promise<void> {
   picker.once('ready-to-show', show)
 }
 
+const setPower = (change: Partial<Power>): void => update({ power: { ...state.power, ...change } })
+
+function setAlarm(alarm: Power['alarm']): void {
+  const before = state.power.alarm
+  if (alarm === before) return
+  if (before === 'off') guard = powerSaveBlocker.start('prevent-app-suspension')
+  if (alarm === 'off') powerSaveBlocker.stop(guard)
+  if (alarm === 'ringing') {
+    quietVolume = state.volume
+    setVolume(100, false, true)
+  } else if (before === 'ringing' && quietVolume) {
+    setVolume(quietVolume.level, quietVolume.muted, true)
+  }
+  setPower({ alarm })
+  keepLid()
+  note('alarm', 'Theft alarm', alarm === 'off' ? 'Off' : alarm === 'armed' ? 'On' : 'Unplugged')
+}
+
+function unplugged(): boolean {
+  if (state.power.alarm !== 'armed') return false
+  setAlarm('ringing')
+  return true
+}
+
+function keepLid(): void {
+  const { alarm, lid } = state.power
+  helper.set('lid', alarm !== 'off' ? '2' : lid ? '1' : '0')
+}
+
+function setLid(on: boolean): void {
+  setPower({ lid: on })
+  keepLid()
+  note('lid', 'Closed lid', on ? 'Stays on' : 'Sleeps')
+}
+
+const bedtimeText = (): string =>
+  [bedtime.state.hour, bedtime.state.minute].map((n) => String(n).padStart(2, '0')).join(':')
+
+function turnOffPc(): void {
+  if (sandbox) return appendFileSync(path.join(sandbox, 'opened.txt'), 'shutdown\n')
+  // Without a delay, Windows lets an app with unsaved work stop this. With one, it would not.
+  spawn('shutdown.exe', ['/s', '/t', '0'], { windowsHide: true, stdio: 'ignore' })
+}
+
+function checkBedtime(): void {
+  const now = bedtime.check()
+  if (!now) return
+  setPower({ off: bedtime.state })
+  if (now === 'warn') note('off', 'Turning off', '1 min', { chime: true })
+  else if (now === 'missed') note('off', 'Turn off', 'Missed')
+  else turnOffPc()
+}
+
 function hearPorts(ports: Ports): void {
   const before = state.ports
   update({ ports })
   if (!before) return
+  if (before.battery?.plugged && ports.battery && !ports.battery.plugged && unplugged()) return
+  if (before.battery && ports.battery && ranLow(before.battery, ports.battery, saved.warn)) {
+    const level = percentOf(ports.battery)
+    return note('battery', 'Battery', `${level}%`, { level, chime: true })
+  }
   for (const { port, plugged } of changesIn(before, ports)) {
     const { battery } = ports
     if (port.kind === 'power' && battery) {
-      const level = Math.min(100, Math.round((battery.left / battery.full) * 100))
-      note('ports', plugged ? 'Charging' : 'On battery', `${level}%`, { level })
+      const level = percentOf(battery)
+      note('battery', plugged ? 'Charging' : 'On battery', `${level}%`, { level })
     } else note('ports', port.name, plugged ? port.fact : 'Unplugged')
   }
 }
@@ -425,6 +493,30 @@ function hear(message: HelperMessage): void {
   } else if (message.t === 'ports') {
     const { battery, usb, screens, audio, cable } = message
     hearPorts({ battery, usb, screens, audio, cable })
+  } else if (message.t === 'has') {
+    const { wifi, dark } = state.power
+    setPower({
+      wifi: message.wifi ? (wifi ?? { on: false, trail: [], best: 0 }) : null,
+      dark: message.light ? (dark ?? { on: saved.dark, lux: 0 }) : null
+    })
+    if (message.light && saved.dark) helper.set('lux', '1')
+  } else if (message.t === 'wifi') {
+    const { wifi } = state.power
+    if (!wifi?.on) return
+    const trail = [...wifi.trail, message.signal ?? -100].slice(-WALK)
+    setPower({ wifi: { on: true, trail, best: Math.max(...trail.map(strength)) } })
+  } else if (message.t === 'lux') {
+    const { dark } = state.power
+    if (!dark?.on) return
+    setPower({ dark: { on: true, lux: message.lux } })
+    const wanted = wantsDark(message.lux)
+    if (wanted !== null && wanted !== nativeTheme.shouldUseDarkColors) {
+      helper.send(`dark ${wanted ? 1 : 0}`)
+      note('dark', wanted ? 'Dark' : 'Light', `${message.lux} lux`)
+    }
+  } else if (message.t === 'lid') {
+    saved.lidWas = message.was
+    save(saved)
   } else if (message.t === 'light') {
     const { level } = message
     if (light !== null && light !== level) note('light', 'Brightness', `${level}%`, { level })
@@ -581,6 +673,38 @@ function act(action: Action, sender: BrowserWindow | null): void {
       if (action.what === 'show') return panel?.isFocused() ? panel.hide() : showPanel()
       if (action.what === 'hide') return panel?.hide()
       return panel?.minimize()
+    case 'warn-at':
+      saved.warn = Math.min(50, Math.max(5, Math.round(action.level)))
+      save(saved)
+      return setPower({ warn: saved.warn })
+    case 'alarm':
+      if (state.power.alarm !== 'off') return setAlarm('off')
+      return state.ports?.battery?.plugged ? setAlarm('armed') : undefined
+    case 'off':
+      bedtime.turn(!bedtime.state.on)
+      setPower({ off: bedtime.state })
+      return note('off', 'Turn off', bedtime.state.on ? bedtimeText() : 'Never mind')
+    case 'off-at':
+      bedtime.set(action.hour, action.minute)
+      saved.off = [bedtime.state.hour, bedtime.state.minute]
+      save(saved)
+      return setPower({ off: bedtime.state })
+    case 'wifi': {
+      const { wifi } = state.power
+      if (!wifi) return
+      helper.set('wifi', wifi.on ? '0' : '1')
+      return setPower({ wifi: { on: !wifi.on, trail: [], best: 0 } })
+    }
+    case 'lid':
+      return setLid(!state.power.lid)
+    case 'dark': {
+      const { dark } = state.power
+      if (!dark) return
+      saved.dark = !dark.on
+      save(saved)
+      helper.set('lux', saved.dark ? '1' : '0')
+      return setPower({ dark: { on: saved.dark, lux: dark.lux } })
+    }
     case 'place-port': {
       if (!state.ports) return
       const now = sidesOf(listPorts(state.ports), saved.ports)
@@ -644,6 +768,7 @@ function start(): void {
   saved = load()
   countdown = new Countdown(saved.minutes)
   awake = new Awake(saved.awake)
+  bedtime = new Bedtime(...saved.off)
   repos = new RepoShelf(saved.repos, saved.way, {
     drives: async () => (await computer()).drives,
     found: (list) => {
@@ -676,6 +801,14 @@ function start(): void {
     },
     ports: null,
     portSides: saved.ports,
+    power: {
+      warn: saved.warn,
+      alarm: 'off',
+      off: bedtime.state,
+      lid: false,
+      wifi: null,
+      dark: null
+    },
     mac: 0,
     update: null,
     widgets: { ...saved.widgets },
@@ -700,6 +833,8 @@ function start(): void {
   helper = new Helper(hear)
   helper.set('system', saved.system ? '1' : '0')
   helper.set('ports', '1')
+  if (saved.lidWas !== null) helper.send(`lid-was ${saved.lidWas}`)
+  powerMonitor.on('on-battery', unplugged)
   showIsland()
   showPanel()
   for (const tool of PINNABLE) if (saved.widgets[tool]) showWidget(tool)
@@ -726,6 +861,7 @@ function start(): void {
     const done = countdown.finish()
     if (done || countdown.state.left !== state.timer.left) update({ timer: countdown.state })
     if (done) note('timer', 'Timer', 'Done', { chime: true })
+    checkBedtime()
     if (awake.over()) showAwake()
     else if (awake.state.left !== state.awake.left) update({ awake: awake.state })
   }, 250)

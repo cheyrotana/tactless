@@ -55,6 +55,18 @@ export type Ports = {
   audio: { plugged: boolean } | null
   cable: { plugged: boolean; speed: number } | null
 }
+export type Bedtime = { hour: number; minute: number; on: boolean }
+export type Power = {
+  /** The battery level to warn at. */
+  warn: number
+  alarm: 'off' | 'armed' | 'ringing'
+  off: Bedtime
+  lid: boolean
+  /** Null when this PC has no Wi-Fi. `trail` is in dBm, the newest last. */
+  wifi: { on: boolean; trail: number[]; best: number } | null
+  /** Null when this PC has no light sensor. */
+  dark: { on: boolean; lux: number } | null
+}
 /** The ids of the ports on the left and on the right, from top to bottom. */
 export type PortSides = [string[], string[]]
 
@@ -66,7 +78,13 @@ export const PINNABLE = [
   'repos',
   'clips',
   'awake',
-  'mac'
+  'mac',
+  'battery',
+  'alarm',
+  'off',
+  'wifi',
+  'lid',
+  'dark'
 ] as const
 export type Pinnable = (typeof PINNABLE)[number]
 
@@ -137,6 +155,7 @@ export type State = {
   system: System
   ports: Ports | null
   portSides: PortSides
+  power: Power
   mac: Mac
   /** A newer version that is downloaded and waiting. */
   update: string | null
@@ -155,6 +174,11 @@ export type Tool =
   | 'repos'
   | 'mode'
   | 'ports'
+  | 'battery'
+  | 'alarm'
+  | 'off'
+  | 'lid'
+  | 'dark'
   | 'mac'
 
 export type Note = { tool: Tool; title: string; value: string; chime?: boolean; level?: number }
@@ -192,6 +216,13 @@ export type Action =
   | { do: 'close-picker' }
   | { do: 'mode'; mode: Mode }
   | { do: 'update' }
+  | { do: 'warn-at'; level: number }
+  | { do: 'alarm' }
+  | { do: 'off' }
+  | { do: 'off-at'; hour: number; minute: number }
+  | { do: 'wifi' }
+  | { do: 'lid' }
+  | { do: 'dark' }
   | { do: 'place-port'; id: string; side: 0 | 1; at: number }
   | { do: 'hit'; on: boolean }
 

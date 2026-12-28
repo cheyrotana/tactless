@@ -28,6 +28,10 @@ export type HelperMessage =
   | { t: 'music' | 'volume' | 'system'; none: true }
   | { t: 'light'; level: number }
   | ({ t: 'ports' } & Ports)
+  | { t: 'has'; wifi: boolean; light: boolean }
+  | { t: 'wifi'; signal: number | null }
+  | { t: 'lux'; lux: number }
+  | { t: 'lid'; was: [number, number] | null }
   | { t: 'apps'; list: App[] }
   | { t: 'ended'; name: string }
   | { t: 'full'; on: boolean }
@@ -68,12 +72,12 @@ export class Helper {
   }
 
   send(command: string): void {
-    if (sandbox && !/^(pin|places|remember|apps|system|watch|ports)/.test(command)) return
+    if (sandbox && !/^(pin|places|remember|apps|system|watch|ports|wifi|lux)/.test(command)) return
     this.child?.stdin.write(command + '\n')
   }
 
   /** A setting that a restarted helper has to be told again. */
-  set(name: 'system' | 'watch' | 'ports', value: string): void {
+  set(name: 'system' | 'watch' | 'ports' | 'wifi' | 'lux' | 'lid', value: string): void {
     if (this.standing.get(name) === value) return
     this.standing.set(name, value)
     this.send(`${name} ${value}`)

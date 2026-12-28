@@ -3,22 +3,28 @@ import { clock } from '../../shared/clock'
 import type { Note, State, Tool } from '../../shared/types'
 import { chime } from './chime'
 import { act, useDrag } from './hooks'
+import { siren } from './siren'
 import {
+  BatteryIcon,
   BinIcon,
   ClipboardIcon,
   ClockIcon,
   CodeIcon,
   HideIcon,
+  LaptopIcon,
   ModeIcon,
+  MoonIcon,
   NextIcon,
   PauseIcon,
   PlayIcon,
   PlugIcon,
+  PowerIcon,
   PrevIcon,
   RecordIcon,
   SpeakerIcon,
   SunIcon,
-  SwitchIcon
+  SwitchIcon,
+  WarningIcon
 } from './icons'
 
 const NOTE_MS = 2000
@@ -37,6 +43,11 @@ const FACES: Record<Tool, { color: string; icon: React.ReactNode }> = {
   repos: { color: 'var(--color-green)', icon: CodeIcon },
   mode: { color: 'var(--color-mint)', icon: ModeIcon },
   ports: { color: 'var(--color-green)', icon: PlugIcon },
+  battery: { color: 'var(--color-green)', icon: BatteryIcon },
+  alarm: { color: 'var(--color-coral)', icon: WarningIcon },
+  off: { color: 'var(--color-purple)', icon: PowerIcon },
+  lid: { color: 'var(--color-mint)', icon: LaptopIcon },
+  dark: { color: 'var(--color-sun)', icon: MoonIcon },
   mac: { color: 'var(--color-red)', icon: null }
 }
 
@@ -89,6 +100,8 @@ export default function Island({ state }: { state: State }): React.JSX.Element {
   const dragging = useDrag(true)
   const closing = useRef(0)
   const { music, timer, island: place } = state
+  const ringing = state.power.alarm === 'ringing'
+  useEffect(() => (ringing ? siren() : undefined), [ringing])
   const ticking = place.timer && (timer.running || timer.left < timer.minutes * 60)
   const songOn = music?.playing ?? false
 

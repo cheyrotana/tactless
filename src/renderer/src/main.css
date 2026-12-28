@@ -1291,6 +1291,254 @@ main {
   background-image: linear-gradient(#ffffff99, #fff0 55%);
 }
 
+.tools-board {
+  display: flex;
+  flex-wrap: wrap;
+}
+.tools-board > .m {
+  flex: 1 1 30%;
+  height: 50%;
+}
+.tools-board:not(:has(> :nth-child(4))) > .m {
+  height: 100%;
+}
+.tools-board > .m:nth-child(even),
+.tools-board > .m.lid {
+  --off: var(--off2);
+}
+.battery {
+  --c: var(--color-green);
+}
+.battery.low {
+  --c: var(--color-coral);
+}
+.alarm {
+  --c: var(--color-coral);
+}
+.off {
+  --c: var(--color-purple);
+}
+.wifi {
+  --c: var(--color-blue);
+}
+.lid {
+  --c: var(--color-mint);
+}
+.dark {
+  --c: var(--color-sun);
+}
+.battery h2,
+.wifi h2 {
+  position: absolute;
+  left: 22px;
+  top: 18px;
+  font-size: clamp(34px, 24cqh, 76px);
+}
+.battery p {
+  position: absolute;
+  right: 24px;
+  top: 26px;
+  font-size: 22px;
+  font-weight: 800;
+}
+.cell {
+  position: absolute;
+  left: 22px;
+  right: 40px;
+  top: 44cqh;
+  bottom: 66px;
+  padding: 9px;
+  border-radius: 24px;
+  background: currentColor;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.cell::after {
+  content: '';
+  position: absolute;
+  right: -14px;
+  top: 30%;
+  width: 10px;
+  height: 40%;
+  border-radius: 0 8px 8px 0;
+  background: currentColor;
+}
+.cell i {
+  display: block;
+  height: 100%;
+  border-radius: 16px;
+  background: var(--c);
+  transition: width 0.7s cubic-bezier(0.3, 1, 0.4, 1);
+}
+.cell u {
+  position: absolute;
+  top: -8px;
+  bottom: -8px;
+  width: 8px;
+  margin-left: -4px;
+  border-radius: 4px;
+  background: #fff;
+}
+.lever {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(84px, 34cqmin);
+  height: min(150px, 58cqmin);
+  translate: -50% -50%;
+  border-radius: 99px;
+  background: currentColor;
+}
+.lever::after {
+  content: '';
+  position: absolute;
+  left: 12%;
+  bottom: 7%;
+  width: 76%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--face);
+  transition: bottom 0.35s var(--spring);
+}
+.alarm.on .lever::after {
+  bottom: calc(93% - min(64px, 26cqmin));
+}
+.cover {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(136px, 54cqmin);
+  height: min(196px, 76cqmin);
+  translate: -50% -50%;
+  border-radius: 26px;
+  background: repeating-linear-gradient(-45deg, #ffcf4d 0 16px, #201813 16px 32px);
+  transform-origin: 50% 0;
+  transition:
+    transform 0.4s var(--spring),
+    opacity 0.2s 0.1s;
+}
+.cover.up {
+  transform: perspective(600px) rotateX(105deg);
+  opacity: 0;
+}
+.alarm.ringing {
+  animation: ring 0.5s steps(2) infinite;
+}
+.wheel {
+  position: absolute;
+  left: 22px;
+  top: 12cqh;
+  width: calc(50% - 66px);
+  height: 76cqh;
+  border-radius: 22px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-evenly;
+  background: currentColor;
+  cursor: ns-resize;
+}
+.wheel + .wheel {
+  left: calc(50% - 34px);
+}
+.wheel b {
+  font-size: min(72px, 30cqh);
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  color: var(--face);
+}
+.wheel small {
+  font-size: min(30px, 13cqh);
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--face);
+  opacity: 0.4;
+}
+.off .flip {
+  position: absolute;
+  right: 6px;
+  top: 0;
+  bottom: 60px;
+  width: 76px;
+}
+.off .switch {
+  --size: 44px;
+  left: 50%;
+  top: 50%;
+  padding: 7px;
+  translate: -50% -50%;
+  rotate: -90deg;
+}
+.walk {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: 44cqh;
+  bottom: 62px;
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+}
+.walk i {
+  flex: 1;
+  border-radius: 5px;
+  background: currentColor;
+  opacity: 0.45;
+  transition: height 0.4s;
+}
+.walk i:last-child,
+.walk i.best {
+  opacity: 1;
+}
+.flap,
+.base {
+  position: absolute;
+  left: 50%;
+  translate: -50%;
+  background: currentColor;
+}
+.flap {
+  bottom: 36cqh;
+  width: 52cqmin;
+  height: 36cqmin;
+  border-radius: 16px 16px 4px 4px;
+  transform-origin: 50% 100%;
+  transition: transform 0.5s var(--spring);
+}
+.flap::after {
+  content: '';
+  position: absolute;
+  inset: 9px 9px 7px;
+  border-radius: 8px;
+  background: var(--face);
+}
+.lid.on .flap {
+  transform: perspective(700px) rotateX(-82deg);
+}
+.base {
+  bottom: 28cqh;
+  width: 70cqmin;
+  height: 6cqmin;
+  border-radius: 6px 6px 14px 14px;
+}
+.dark .all svg {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 46cqmin;
+  translate: -50% -50%;
+}
+.dark .all b {
+  position: absolute;
+  left: 22px;
+  bottom: 16px;
+  font-size: 22px;
+  font-weight: 800;
+}
 main.ports {
   display: flex;
   flex-direction: column;
@@ -1748,6 +1996,11 @@ dialog button:focus-visible {
 @keyframes spin {
   to {
     rotate: 360deg;
+  }
+}
+@keyframes ring {
+  50% {
+    background: #fff;
   }
 }
 @keyframes look {

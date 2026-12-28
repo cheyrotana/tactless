@@ -57,8 +57,11 @@ git('tidy', '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'first
 const pushed = git('tidy', 'rev-parse', 'HEAD').trim()
 git('tidy', 'update-ref', 'refs/remotes/origin/dev', pushed)
 const trainer = join(sandbox, `tactless-${part}.exe`)
-copyFileSync(process.execPath, trainer)
-const training = spawn(trainer, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' })
+function train() {
+  copyFileSync(join(process.env.SystemRoot, 'System32', 'PING.EXE'), trainer)
+  return spawn(trainer, ['-n', '120', '127.0.0.1'], { stdio: 'ignore' })
+}
+const training = part === 'controls' ? train() : null
 const board = join(sandbox, 'clipboard.txt')
 writeFileSync(board, '')
 put('Documents/project/package.json', 0)
@@ -78,10 +81,10 @@ const child = spawn(
 )
 
 const limit = setTimeout(() => {
-  console.error('FAIL', part, 'took longer than a minute')
+  console.error('FAIL', part, 'got stuck')
   child.kill()
   process.exit(1)
-}, 60_000)
+}, 80_000)
 
 const targets = async () => (await fetch(`http://127.0.0.1:${PORT}/json`)).json()
 const views = async () =>
@@ -232,7 +235,8 @@ async function controls(panel, island) {
   await wait(400)
   await picker.shot('picker-apps')
   await type('tactless-contr')
-  await wait(150)
+  const first = () => picker.run("document.querySelector('.found div')?.textContent ?? ''")
+  for (let i = 0; i < 60 && !(await first()).includes('tactless-controls'); i++) await wait(100)
   await picker.key('Enter')
   await wait(300)
   state = await panel.state()
@@ -335,7 +339,7 @@ async function desktop(panel, island) {
   await music.shot('widget-music')
   await timer.shot('widget-timer')
   check(
-    'every block can be on the desktop',
+    'every block on the panel can be on the desktop',
     (await views()).join() === 'awake,clips,island,mac,music,panel,repos,system,timer,volume',
     await views()
   )
@@ -452,9 +456,42 @@ async function desktop(panel, island) {
       `[...document.querySelectorAll('nav button')].find((b) => b.textContent === '${name}').click()`
     )
   const phase = async (wanted) => {
-    for (let i = 0; i < 60 && (await panel.state()).clean.phase !== wanted; i++) await wait(100)
+    for (let i = 0; i < 150 && (await panel.state()).clean.phase !== wanted; i++) await wait(100)
     return (await panel.state()).clean
   }
+  await page('Power')
+  for (let i = 0; i < 60 && !(await panel.state()).power.wifi; i++) await wait(100)
+  const { ports: plugged, power } = await panel.state()
+  if (power.wifi) {
+    await panel.press('Wi-Fi walk')
+    for (let i = 0; i < 40 && !((await panel.state()).power.wifi.trail.length > 1); i++)
+      await wait(100)
+    const { wifi } = (await panel.state()).power
+    check('the Wi-Fi signal is measured', wifi.trail.length > 1 && wifi.best > 0, wifi)
+  }
+  await panel.run("document.querySelector('[aria-label=Hour]').focus()")
+  await panel.key('ArrowUp')
+  await panel.press('Turn off the PC at this time')
+  const { off } = (await panel.state()).power
+  check('the PC can be told when to turn off', off.on && off.hour === 2 && off.minute === 0, off)
+  if (plugged?.battery) {
+    await panel.press('Stay on with the lid shut')
+    check('the lid can be told to do nothing', (await panel.state()).power.lid)
+    if (plugged.battery.plugged) {
+      await panel.press('Open the cover')
+      check('the alarm is safe under its cover', (await panel.state()).power.alarm === 'off')
+      await panel.press('Turn the alarm on')
+      check('and is set from below it', (await panel.state()).power.alarm === 'armed')
+    }
+    await wait(500)
+    await panel.shot('power-on')
+    if (plugged.battery.plugged) await panel.press('Turn the alarm off')
+    await panel.press('Stay on with the lid shut')
+  }
+  await panel.press('Turn off the PC at this time')
+  await wait(500)
+  await panel.shot('power')
+  check('nothing on it was left on', !(await panel.state()).power.off.on)
   await page('Ports')
   for (let i = 0; i < 60 && !(await panel.state()).ports; i++) await wait(100)
   await wait(900)
@@ -557,7 +594,7 @@ try {
   clearTimeout(limit)
   const closed = new Promise((done) => child.once('exit', done))
   child.kill()
-  training.kill()
+  training?.kill()
   await closed
   await wait(500)
   for (const folder of [sandbox, profile])

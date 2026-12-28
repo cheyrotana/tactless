@@ -15,7 +15,13 @@ const WIDGETS: Record<Pinnable, [number, number, number, number]> = {
   mac: [276, 176, 1064, 60],
   system: [280, 330, 24, 300],
   repos: [390, 330, 320, 300],
-  clips: [390, 330, 726, 300]
+  clips: [390, 330, 726, 300],
+  battery: [336, 224, 24, 60],
+  alarm: [240, 224, 376, 60],
+  off: [336, 224, 632, 60],
+  wifi: [336, 224, 24, 300],
+  lid: [280, 224, 376, 300],
+  dark: [224, 224, 672, 300]
 }
 
 function open(view: View, options: BrowserWindowConstructorOptions): BrowserWindow {

@@ -110,9 +110,11 @@ static class Helper
                 else if (line.StartsWith("files ")) Safely(() => WriteFiles(Decode(line.Substring(6)).Split('\n')));
                 else Commands.Add(line);
             }
+            Safely(() => Power.Stay(0));
             Environment.Exit(0);
         }) { IsBackground = true }.Start();
         new Thread(Measure) { IsBackground = true }.Start();
+        new Thread(() => Safely(Power.Watch)) { IsBackground = true }.Start();
         new Thread(() => Safely(WatchLight)) { IsBackground = true }.Start();
 
         while (true)
@@ -161,6 +163,11 @@ static class Helper
             case "volume": Endpoint(v => v.SetMasterVolumeLevelScalar(int.Parse(part[1]) / 100f, IntPtr.Zero)); break;
             case "mute": Endpoint(v => v.SetMute(part[1] == "1", IntPtr.Zero)); break;
             case "places": Console.WriteLine("{\"t\":\"places\",\"drives\":[" + string.Join(",", Drives()) + "],\"apps\":[" + string.Join(",", Apps()) + "]}"); break;
+            case "lid": Power.Stay(int.Parse(part[1])); break;
+            case "lid-was": Power.Repair(part[1].Split(',').Select(uint.Parse).ToArray()); break;
+            case "wifi": Power.Walking = part[1] == "1"; break;
+            case "lux": Power.Watching = part[1] == "1"; break;
+            case "dark": Power.Dark(part[1] == "1"); break;
             case "ports": plugs = part[1] == "1"; break;
             case "system": measuring = part[1] == "1"; break;
             case "watch": watched = part.Length > 1 && part[1] != "" ? Decode(part[1]) : null; break;

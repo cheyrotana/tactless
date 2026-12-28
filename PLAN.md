@@ -2,7 +2,7 @@
 
 ## Status
 
-Version 1 works: the panel, the island, music and timer with desktop widgets, volume, keep awake, system and Mac mode. From version 2, Clean works too, and every block can sit on the desktop. The island can be hidden and dragged, and so can the widgets. Also done: Repos with unsaved work, Clipboard history with files, and Modes. It has an installer and updates itself. Ports works too. Next: Battery and the theft alarm.
+Version 1 works: the panel, the island, music and timer with desktop widgets, volume, keep awake, system and Mac mode. From version 2, Clean works too, and every block can sit on the desktop. The island can be hidden and dragged, and so can the widgets. Also done: Repos with unsaved work, Clipboard history with files, and Modes. It has an installer and updates itself. Ports and Power work too. Next: Desk, then Hands, then the rest of the island.
 
 - `npm run dev` starts it, `npm run smoke` presses every control in the real app.
 - `helper/Helper.cs` is the Windows helper (music, volume, brightness, graphics, network, copied files, full-screen apps, pinning widgets to the desktop). The compiler that comes with Windows builds it, so nothing extra is installed.

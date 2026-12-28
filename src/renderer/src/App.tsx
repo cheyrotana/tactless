@@ -4,6 +4,7 @@ import Island from './Island'
 import { Dock, MenuBar, Wall } from './MacScreen'
 import Panel from './Panel'
 import Picker from './Picker'
+import { Alarm, Battery, Dark, Lid, Off, Wifi } from './Power'
 import Clipboard from './Clipboard'
 import Repos from './Repos'
 import { Awake, Music, RedButton, System, Timer, Volume } from './blocks'
@@ -17,7 +18,13 @@ const WIDGETS: Record<Pinnable, (props: { state: State }) => React.JSX.Element> 
   repos: Repos,
   clips: Clipboard,
   awake: Awake,
-  mac: RedButton
+  mac: RedButton,
+  battery: Battery,
+  alarm: Alarm,
+  off: Off,
+  wifi: Wifi,
+  lid: Lid,
+  dark: Dark
 }
 const isWidget = (view: View): view is Pinnable => (PINNABLE as readonly View[]).includes(view)
 

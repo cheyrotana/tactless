@@ -2,7 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-const sources = ['helper/Helper.cs', 'helper/Ports.cs'].map((file) => resolve(file))
+const sources = ['helper/Helper.cs', 'helper/Ports.cs', 'helper/Power.cs'].map((file) =>
+  resolve(file)
+)
 const output = resolve('resources/helper.exe')
 const fresh =
   existsSync(output) &&
@@ -17,7 +19,9 @@ if (process.platform === 'win32' && !fresh) {
     join(net, 'System.Runtime.InteropServices.WindowsRuntime.dll'),
     join(net, 'System.Runtime.WindowsRuntime.dll'),
     join(net, 'System.Management.dll'),
-    ...['Foundation', 'Media', 'Storage'].map((name) => join(metadata, `Windows.${name}.winmd`))
+    ...['Foundation', 'Devices', 'Media', 'Storage'].map((name) =>
+      join(metadata, `Windows.${name}.winmd`)
+    )
   ]
   // Windows can't overwrite a program that is running, but it can rename it.
   if (existsSync(output)) {

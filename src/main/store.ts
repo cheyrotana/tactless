@@ -17,6 +17,11 @@ export type Saved = {
   reposAt: number
   way?: Way
   ports: PortSides
+  warn: number
+  off: [number, number]
+  dark: boolean
+  /** What closing the lid did before Tactless changed it, plugged in and on battery. */
+  lidWas: [number, number] | null
   places: Partial<Record<Pinnable, [number, number]>>
 }
 
@@ -31,6 +36,10 @@ const DEFAULTS: Saved = {
   repos: [],
   reposAt: 0,
   ports: [[], []],
+  warn: 20,
+  off: [1, 0],
+  dark: false,
+  lidWas: null,
   places: {}
 }
 

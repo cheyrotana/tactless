@@ -51,7 +51,6 @@ export function listPorts({ battery, usb, screens, audio, cable }: Ports): Port[
   return list
 }
 
-/** Ports the user has not placed yet go to the emptier side. */
 export function sidesOf(list: Port[], saved: PortSides): [Port[], Port[]] {
   const sides = saved.map((ids) =>
     ids.flatMap((id) => list.find((port) => port.id === id) ?? [])
@@ -61,7 +60,6 @@ export function sidesOf(list: Port[], saved: PortSides): [Port[], Port[]] {
   return sides
 }
 
-/** Moves one port to a place on a side, and gives back where all of them are. */
 export function movePort(sides: PortSides, id: string, side: 0 | 1, at: number): PortSides {
   const next = sides.map((ids) => ids.filter((each) => each !== id)) as PortSides
   next[side].splice(Math.max(0, at), 0, id)
@@ -70,7 +68,6 @@ export function movePort(sides: PortSides, id: string, side: 0 | 1, at: number):
 
 export type Change = { port: Port; plugged: boolean }
 
-/** What was plugged in or pulled out between two looks. */
 export function changesIn(before: Ports, now: Ports): Change[] {
   const old = listPorts(before)
   const list = listPorts(now)

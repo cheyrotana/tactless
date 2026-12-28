@@ -16,7 +16,7 @@ import {
 } from './icons'
 import { STEPS } from './steps'
 
-type BlockProps = { state: State }
+export type BlockProps = { state: State }
 
 export function Pin({ tool, state }: { tool: Pinnable; state: State }): React.JSX.Element {
   const on = state.widgets[tool]

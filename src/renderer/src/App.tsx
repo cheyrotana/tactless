@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { PINNABLE, type Pinnable, type State, type View } from '../../shared/types'
+import { Colour, Focus, Mixer, Read, Shots, Socket, Spaces, Top } from './Desk'
 import Island from './Island'
+import { Lens, Shot } from './Lens'
 import { Dock, MenuBar, Wall } from './MacScreen'
 import Panel from './Panel'
 import Picker from './Picker'
@@ -24,7 +26,15 @@ const WIDGETS: Record<Pinnable, (props: { state: State }) => React.JSX.Element> 
   off: Off,
   wifi: Wifi,
   lid: Lid,
-  dark: Dark
+  dark: Dark,
+  mixer: Mixer,
+  top: Top,
+  focus: Focus,
+  colour: Colour,
+  shot: Shots,
+  read: Read,
+  socket: Socket,
+  spaces: Spaces
 }
 const isWidget = (view: View): view is Pinnable => (PINNABLE as readonly View[]).includes(view)
 
@@ -32,7 +42,7 @@ export default function App({ view, first }: { view: View; first: State }): Reac
   const [state, setState] = useState(first)
   useEffect(() => window.api.onState(setState), [])
   useHit(view === 'island' || view === 'dock')
-  useDrag(isWidget(view))
+  useDrag(isWidget(view) || view === 'shot-window')
   useEffect(() => {
     document.documentElement.classList.toggle('mac', state.mac > 0)
   }, [state.mac])
@@ -52,6 +62,10 @@ export default function App({ view, first }: { view: View; first: State }): Reac
       return <Island state={state} />
     case 'picker':
       return <Picker state={state} />
+    case 'lens':
+      return <Lens />
+    case 'shot-window':
+      return <Shot />
     case 'wall':
       return <Wall />
     case 'menu':

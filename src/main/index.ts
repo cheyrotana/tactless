@@ -28,6 +28,8 @@ import {
   type Mode,
   type Note,
   type Picking,
+  type Desk,
+  type Lens as LensWhat,
   type Pinnable,
   type Ports,
   type Power,
@@ -36,11 +38,12 @@ import {
 } from '../shared/types'
 import { Awake } from './awake'
 import { Bedtime } from './bedtime'
+import { Lens } from './lens'
 import { startCleaner, type Computer } from './clean'
 import type { Cleaner } from './clean/cleaner'
 import { Clips } from './clips'
 import { readCopied, watchTestBoard, writeCopied } from './copies'
-import { Helper, pack, type HelperMessage } from './helper'
+import { Helper, pack, type DeskMessage, type HelperMessage } from './helper'
 import { ISLAND, placeIsland } from './island'
 import { PLANS } from './modes'
 import { RepoShelf } from './repos'
@@ -61,7 +64,11 @@ const WALK = 200
 const SLOWEST_PEAK = 1e6
 const SHORTCUTS: Record<Keyed, string> = {
   clips: 'Control+Alt+V',
-  repos: 'Control+Alt+R'
+  repos: 'Control+Alt+R',
+  focus: 'Control+Alt+F',
+  colour: 'Control+Alt+C',
+  shot: 'Control+Alt+S',
+  read: 'Control+Alt+T'
 }
 /** Parts of Windows that nobody would call an app. */
 const NOT_APPS =
@@ -73,6 +80,8 @@ let countdown: Countdown
 let awake: Awake
 let bedtime: Bedtime
 let guard = 0
+let lens: Lens
+let savingSpace = 0
 let quietVolume: State['volume'] = null
 let light: number | null = null
 let peak = SLOWEST_PEAK
@@ -404,6 +413,66 @@ async function pick(what: Picking, byShortcut: boolean): Promise<void> {
   picker.once('ready-to-show', show)
 }
 
+const setDesk = (change: Partial<Desk>): void => update({ desk: { ...state.desk, ...change } })
+
+const HIDE_MS = 220
+
+async function openLens(what: LensWhat): Promise<void> {
+  if (state.desk.lens) return lens.close()
+  setDesk({ lens: what })
+  const back = panel?.isVisible() && !panel.isMinimized()
+  picker?.hide()
+  panel?.hide()
+  island?.hide()
+  await new Promise((done) => setTimeout(done, HIDE_MS))
+  try {
+    await lens.open(what)
+  } catch {
+    setDesk({ lens: null })
+  }
+  revealIsland()
+  if (back) panel?.showInactive()
+}
+
+const namesOf = (spaces: Saved['spaces']): string[][] =>
+  spaces.map((space) => [...new Set(space.map(({ name }) => name))])
+
+function setSpace(at: number, space: Saved['spaces'][number]): void {
+  saved.spaces = saved.spaces.map((each, i) => (i === at ? space : each))
+  save(saved)
+  setDesk({ spaces: namesOf(saved.spaces) })
+}
+
+function copyText(text: string): void {
+  void writeCopied({ text }, () => {})
+}
+
+function hearDesk(message: HelperMessage): message is DeskMessage {
+  if (message.t === 'mixer') {
+    setDesk({ mixer: message.apps.filter(({ name }) => !/^(electron|tactless)$/i.test(name)) })
+  } else if (message.t === 'front') {
+    const { app, top, raised, hidden } = message
+    const before = state.desk
+    setDesk({ front: app === null ? null : { app, top }, raised, hidden })
+    if (app && raised !== before.raised && top) note('top', app, 'On top')
+    if (!hidden !== !before.hidden) note('focus', 'Focus', hidden ? `${hidden} hidden` : 'Off')
+  } else if (message.t === 'owner') {
+    const { port, id, name } = message
+    setDesk({ port: { number: port, id, name } })
+  } else if (message.t === 'layout') {
+    if (!message.list.length) note('spaces', 'Workspace', 'Nothing open')
+    else setSpace(savingSpace, message.list)
+  } else if (message.t === 'read') {
+    lens.forgetRead()
+    if (message.text) copyText(message.text)
+    note('read', message.text.split('\n')[0] || 'Text', message.text ? 'Copied' : 'None found')
+  } else if (message.t === 'refused') {
+    if (message.what === 'top') note('top', state.desk.front?.app ?? 'Window', 'Not allowed')
+    else note('socket', state.desk.port?.name ?? 'Port', 'Not allowed')
+  } else return false
+  return true
+}
+
 const setPower = (change: Partial<Power>): void => update({ power: { ...state.power, ...change } })
 
 function setAlarm(alarm: Power['alarm']): void {
@@ -476,6 +545,7 @@ function hearPorts(ports: Ports): void {
 }
 
 function hear(message: HelperMessage): void {
+  if (hearDesk(message)) return
   if (message.t === 'full') {
     fullscreen = message.on && state.mac !== 2
     revealIsland()
@@ -607,6 +677,7 @@ function act(action: Action, sender: BrowserWindow | null): void {
       const { phase, x, y } = action
       if (!sender) return
       if (sender === island) return dragIsland(phase, x, y)
+      if (lens.drag(sender, phase, x, y)) return
       for (const tool of PINNABLE)
         if (sender === widgets[tool]) return dragWidget(sender, tool, phase, x, y)
       return
@@ -673,6 +744,55 @@ function act(action: Action, sender: BrowserWindow | null): void {
       if (action.what === 'show') return panel?.isFocused() ? panel.hide() : showPanel()
       if (action.what === 'hide') return panel?.hide()
       return panel?.minimize()
+    case 'app-volume':
+      if (!state.desk.mixer.some(({ name }) => name === action.name)) return
+      return helper.send(
+        `app-volume ${pack(action.name)} ${Math.min(100, Math.max(0, Math.round(action.level)))}`
+      )
+    case 'top':
+      return helper.send('top')
+    case 'focus':
+      return helper.send(`focus ${state.desk.hidden ? 0 : 1}`)
+    case 'lens':
+      return void openLens(action.what)
+    case 'close-lens':
+      return lens.close()
+    case 'take-colour':
+      if (!lens.owns(sender) || !/^#[0-9a-f]{6}$/.test(action.hex)) return
+      lens.close()
+      setDesk({ colour: action.hex })
+      copyText(action.hex)
+      return note('colour', action.hex, 'Copied')
+    case 'take-box':
+      return lens.owns(sender) ? lens.take(action.box) : undefined
+    case 'copy-shot': {
+      if (!lens.seenBy(sender)) return
+      const image = nativeImage.createFromDataURL(action.picture)
+      const { width, height } = image.getSize()
+      const copied = { image: image.toPNG(), key: String(Date.now()), size: `${width} × ${height}` }
+      void writeCopied(copied, () => {})
+      return note('shot', 'Picture', 'Copied')
+    }
+    case 'close-shot':
+      return lens.closeShot(sender)
+    case 'find':
+      return Number.isInteger(action.port) ? helper.send(`find ${action.port}`) : undefined
+    case 'end': {
+      const { port } = state.desk
+      return port?.id ? helper.send(`end ${port.number} ${port.id}`) : undefined
+    }
+    case 'save-space':
+      savingSpace = action.at
+      return helper.send('layout')
+    case 'open-space': {
+      const space = saved.spaces[action.at] ?? []
+      if (!space.length) return
+      const lines = space.map(({ path, place }) => [path, ...place].join('\t'))
+      helper.send(`arrange ${pack(lines.join('\n'))}`)
+      return note('spaces', 'Workspace', namesOf([space])[0].join(', '))
+    }
+    case 'drop-space':
+      return setSpace(action.at, [])
     case 'warn-at':
       saved.warn = Math.min(50, Math.max(5, Math.round(action.level)))
       save(saved)
@@ -783,7 +903,7 @@ function start(): void {
     clips: { on: saved.clips, list: [] },
     mode: null,
     picker: { what: 'repos', turn: 0 },
-    keys: { repos: false, clips: false },
+    keys: { repos: false, clips: false, focus: false, colour: false, shot: false, read: false },
     music: null,
     volume: null,
     timer: countdown.state,
@@ -809,6 +929,17 @@ function start(): void {
       wifi: null,
       dark: null
     },
+    desk: {
+      mixer: [],
+      front: null,
+      raised: 0,
+      hidden: 0,
+      lens: null,
+      colour: null,
+      shots: 0,
+      port: null,
+      spaces: namesOf(saved.spaces)
+    },
     mac: 0,
     update: null,
     widgets: { ...saved.widgets },
@@ -824,7 +955,14 @@ function start(): void {
   state.island = { ...state.island, ...findIsland().place }
   cleaner = startCleaner(saved.kept, computer, (clean) => update({ clean }))
 
+  lens = new Lens({
+    closed: () => setDesk({ lens: null }),
+    shots: (shots) => setDesk({ shots }),
+    read: (file) => helper.send(`read ${pack(file)}`)
+  })
+
   ipcMain.handle('state', () => state)
+  ipcMain.handle('seen', (event) => lens.seenBy(BrowserWindow.fromWebContents(event.sender)))
   ipcMain.handle('picture', (_event, source: string) => picture(source))
   ipcMain.on('act', (event, action: Action) =>
     act(action, BrowserWindow.fromWebContents(event.sender))
@@ -833,6 +971,7 @@ function start(): void {
   helper = new Helper(hear)
   helper.set('system', saved.system ? '1' : '0')
   helper.set('ports', '1')
+  helper.set('self', String(process.pid))
   if (saved.lidWas !== null) helper.send(`lid-was ${saved.lidWas}`)
   powerMonitor.on('on-battery', unplugged)
   showIsland()
@@ -844,8 +983,20 @@ function start(): void {
   else void repos.check()
   watchTestBoard(() => void heardCopy())
   const keyFor = (what: Keyed): boolean =>
-    globalShortcut.register(SHORTCUTS[what], () => void pick(what, true))
-  update({ keys: { repos: keyFor('repos'), clips: keyFor('clips') } })
+    globalShortcut.register(SHORTCUTS[what], () => {
+      if (what === 'repos' || what === 'clips') void pick(what, true)
+      else act(what === 'focus' ? { do: 'focus' } : { do: 'lens', what }, null)
+    })
+  update({
+    keys: {
+      repos: keyFor('repos'),
+      clips: keyFor('clips'),
+      focus: keyFor('focus'),
+      colour: keyFor('colour'),
+      shot: keyFor('shot'),
+      read: keyFor('read')
+    }
+  })
 
   tray = new Tray(trayIcon)
   tray.setToolTip('Tactless')

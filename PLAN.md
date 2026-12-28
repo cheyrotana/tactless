@@ -2,7 +2,7 @@
 
 ## Status
 
-Version 1 works: the panel, the island, music and timer with desktop widgets, volume, keep awake, system and Mac mode. From version 2, Clean works too, and every block can sit on the desktop. The island can be hidden and dragged, and so can the widgets. Also done: Repos with unsaved work, Clipboard history with files, and Modes. It has an installer and updates itself. Ports and Power work too. Next: Desk, then Hands, then the rest of the island.
+Version 1 works: the panel, the island, music and timer with desktop widgets, volume, keep awake, system and Mac mode. From version 2, Clean works too, and every block can sit on the desktop. The island can be hidden and dragged, and so can the widgets. Also done: Repos with unsaved work, Clipboard history with files, and Modes. It has an installer and updates itself. Ports, Power and Desk work too. Next: Hands, then the rest of the island.
 
 - `npm run dev` starts it, `npm run smoke` presses every control in the real app.
 - `helper/Helper.cs` is the Windows helper (music, volume, brightness, graphics, network, copied files, full-screen apps, pinning widgets to the desktop). The compiler that comes with Windows builds it, so nothing extra is installed.
@@ -30,7 +30,7 @@ Version 1 works: the panel, the island, music and timer with desktop widgets, vo
 - **Modes:** Everyday puts the volume back to what it was before the first mode. Changing the volume or keep awake by hand leaves the mode.
 - **Keep awake:** the knob sets how long, up to 8 hours or without a limit. It can also wait for a program to close. That goes by name, so with two of them open it waits for both.
 - **Volume keys:** while the island is on screen, Tactless answers them itself, because that is what keeps the Windows popup away. The brightness keys go straight to the screen, so there Windows still shows its own popup as well.
-- **Shortcuts:** Ctrl+Alt+V searches the clipboard and pastes into the window that was in front. Ctrl+Alt+R searches repos.
+- **Shortcuts:** Ctrl+Alt+V searches the clipboard and pastes into the window that was in front. Ctrl+Alt+R searches repos. Ctrl+Alt+F hides every other window. Ctrl+Alt+C copies a colour, Ctrl+Alt+S pins a part of the screen and Ctrl+Alt+T copies the text in it.
 
 ## Mac mode
 

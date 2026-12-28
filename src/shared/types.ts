@@ -55,6 +55,23 @@ export type Ports = {
   audio: { plugged: boolean } | null
   cable: { plugged: boolean; speed: number } | null
 }
+export type Lens = 'colour' | 'shot' | 'read'
+export type Seen = { what: Lens; picture: string }
+/** Parts of the screen, from 0 to 1. */
+export type Box = { x: number; y: number; width: number; height: number }
+export type Placed = { path: string; name: string; place: number[] }
+export type Desk = {
+  mixer: { name: string; level: number; muted: boolean; playing: boolean }[]
+  /** The last window in front that is not Tactless. */
+  front: { app: string; top: boolean } | null
+  raised: number
+  hidden: number
+  lens: Lens | null
+  colour: string | null
+  shots: number
+  port: { number: number; id: number; name: string } | null
+  spaces: string[][]
+}
 export type Bedtime = { hour: number; minute: number; on: boolean }
 export type Power = {
   /** The battery level to warn at. */
@@ -84,7 +101,15 @@ export const PINNABLE = [
   'off',
   'wifi',
   'lid',
-  'dark'
+  'dark',
+  'mixer',
+  'top',
+  'focus',
+  'colour',
+  'shot',
+  'read',
+  'socket',
+  'spaces'
 ] as const
 export type Pinnable = (typeof PINNABLE)[number]
 
@@ -132,7 +157,7 @@ export const MODES = ['Everyday', 'Study', 'Class', 'Away', 'Sleep'] as const
 export type Mode = (typeof MODES)[number]
 
 export type Picking = 'repos' | 'work' | 'clips' | 'apps'
-export type Keyed = 'repos' | 'clips'
+export type Keyed = 'repos' | 'clips' | 'focus' | Lens
 
 /** Where the island is inside its own, larger window. */
 export type IslandPlace = { at: number; glued: boolean; low: boolean }
@@ -156,6 +181,7 @@ export type State = {
   ports: Ports | null
   portSides: PortSides
   power: Power
+  desk: Desk
   mac: Mac
   /** A newer version that is downloaded and waiting. */
   update: string | null
@@ -179,6 +205,11 @@ export type Tool =
   | 'off'
   | 'lid'
   | 'dark'
+  | 'top'
+  | 'focus'
+  | 'socket'
+  | 'spaces'
+  | Lens
   | 'mac'
 
 export type Note = { tool: Tool; title: string; value: string; chime?: boolean; level?: number }
@@ -216,6 +247,18 @@ export type Action =
   | { do: 'close-picker' }
   | { do: 'mode'; mode: Mode }
   | { do: 'update' }
+  | { do: 'app-volume'; name: string; level: number }
+  | { do: 'top' }
+  | { do: 'focus' }
+  | { do: 'lens'; what: Lens }
+  | { do: 'close-lens' }
+  | { do: 'take-colour'; hex: string }
+  | { do: 'take-box'; box: Box }
+  | { do: 'copy-shot'; picture: string }
+  | { do: 'close-shot' }
+  | { do: 'find'; port: number }
+  | { do: 'end' }
+  | { do: 'save-space' | 'open-space' | 'drop-space'; at: number }
   | { do: 'warn-at'; level: number }
   | { do: 'alarm' }
   | { do: 'off' }
@@ -226,11 +269,13 @@ export type Action =
   | { do: 'place-port'; id: string; side: 0 | 1; at: number }
   | { do: 'hit'; on: boolean }
 
-export type View = 'panel' | 'island' | 'picker' | 'wall' | 'menu' | 'dock' | Pinnable
+export type View =
+  'panel' | 'island' | 'picker' | 'wall' | 'menu' | 'dock' | 'lens' | 'shot-window' | Pinnable
 
 export type Api = {
   state: () => Promise<State>
   picture: (path: string) => Promise<string | null>
+  seen: () => Promise<Seen | null>
   act: (action: Action) => void
   onState: (listener: (state: State) => void) => () => void
   onNote: (listener: (note: Note) => void) => () => void

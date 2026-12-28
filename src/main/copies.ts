@@ -37,6 +37,7 @@ export async function writeCopied(
     return
   }
   if ('image' in copied) {
+    if (board) return writeFileSync(board, `picture ${copied.size}`)
     const blob = new Blob([new Uint8Array(copied.image)], { type: PNG })
     await clipboard.write([new ClipboardItem({ [PNG]: blob })])
   } else if (board) writeFileSync(board, copied.text)

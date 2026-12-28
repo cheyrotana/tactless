@@ -21,7 +21,15 @@ const WIDGETS: Record<Pinnable, [number, number, number, number]> = {
   off: [336, 224, 632, 60],
   wifi: [336, 224, 24, 300],
   lid: [280, 224, 376, 300],
-  dark: [224, 224, 672, 300]
+  dark: [224, 224, 672, 300],
+  mixer: [390, 260, 24, 60],
+  spaces: [336, 260, 430, 60],
+  top: [224, 224, 24, 340],
+  focus: [224, 224, 264, 340],
+  socket: [224, 224, 504, 340],
+  colour: [224, 224, 24, 584],
+  shot: [224, 224, 264, 584],
+  read: [224, 224, 504, 584]
 }
 
 function open(view: View, options: BrowserWindowConstructorOptions): BrowserWindow {
@@ -94,6 +102,35 @@ export function openPicker(): BrowserWindow {
     skipTaskbar: true
   })
   window.setAlwaysOnTop(true, 'screen-saver')
+  return window
+}
+
+export function openLens(bounds: Electron.Rectangle): BrowserWindow {
+  const window = open('lens', {
+    ...bounds,
+    resizable: false,
+    movable: false,
+    minimizable: false,
+    maximizable: false,
+    skipTaskbar: true,
+    enableLargerThanScreen: true,
+    backgroundColor: '#201915'
+  })
+  window.setAlwaysOnTop(true, 'screen-saver')
+  return window
+}
+
+export function openShot(bounds: Electron.Rectangle): BrowserWindow {
+  const window = open('shot-window', {
+    ...bounds,
+    resizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    skipTaskbar: true,
+    minWidth: 60,
+    minHeight: 60
+  })
+  window.setAlwaysOnTop(true, 'floating')
   return window
 }
 

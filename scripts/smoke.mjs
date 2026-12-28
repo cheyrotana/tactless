@@ -8,29 +8,34 @@ import {
   rmSync,
   writeFileSync
 } from 'node:fs'
+import { once } from 'node:events'
 import { createRequire } from 'node:module'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const PARTS = ['controls', 'desktop']
+const PARTS = ['controls', 'desktop', 'desk']
 const part = process.env.SMOKE_PART
 const shots = process.argv[2]
 if (!part) {
-  const codes = await Promise.all(
-    PARTS.map(
-      (name) =>
-        new Promise((done) =>
-          spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
-            stdio: 'inherit',
-            env: { ...process.env, SMOKE_PART: name }
-          }).on('exit', done)
-        )
-    )
-  )
+  const codes = []
+  const waiting = [...PARTS]
+  const next = async () => {
+    while (waiting.length) {
+      const name = waiting.shift()
+      const one = spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+        stdio: 'inherit',
+        env: { ...process.env, SMOKE_PART: name }
+      })
+      codes.push((await once(one, 'exit'))[0])
+    }
+  }
+  await Promise.all([next(), next()])
   process.exit(codes.some(Boolean) ? 1 : 0)
 }
 
+let failed = 0
 const PORT = 9333 + PARTS.indexOf(part)
 const started = Date.now()
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -107,6 +112,11 @@ async function attach(target) {
   let id = 0
   socket.onmessage = ({ data }) => {
     const reply = JSON.parse(data)
+    if (reply.method === 'Runtime.exceptionThrown') {
+      failed++
+      const { exception, text } = reply.params.exceptionDetails
+      console.error('FAIL', part, 'page error:', exception?.description ?? text)
+    }
     waiting.get(reply.id)?.(reply)
     waiting.delete(reply.id)
   }
@@ -118,6 +128,7 @@ async function attach(target) {
       waiting.set(++id, done)
       socket.send(JSON.stringify({ id, method, params }))
     })
+  await call('Runtime.enable')
   const run = async (expression) => {
     const { result } = await call('Runtime.evaluate', {
       expression,
@@ -134,7 +145,11 @@ async function attach(target) {
     mouse,
     state: () => run('window.api.state()'),
     press: async (label) => {
-      await run(`document.querySelector('[aria-label="${label}"]:is(button)').click()`)
+      const found = `document.querySelector('[aria-label="${label}"]:is(button)')`
+      for (let i = 0; i < 30 && !(await run(`!!${found}`)); i++) await wait(100)
+      if (!(await run(`!!${found}`)))
+        throw new Error(`No ${label} button on: ${await run('document.body.innerText')}`)
+      await run(`${found}.click()`)
       await wait(250)
     },
     key: async (key) => {
@@ -145,6 +160,7 @@ async function attach(target) {
     box: (selector) =>
       run(`(() => { const r = document.querySelector('${selector}').getBoundingClientRect()
         return { x: r.x, y: r.y, w: r.width, h: r.height } })()`),
+    picture: async () => Buffer.from((await call('Page.captureScreenshot')).result.data, 'base64'),
     shot: async (name) => {
       if (!shots) return
       mkdirSync(shots, { recursive: true })
@@ -154,7 +170,6 @@ async function attach(target) {
   }
 }
 
-let failed = 0
 function check(name, ok, detail = '') {
   if (!ok) failed++
   const at = `${((Date.now() - started) / 1000).toFixed(1)}s`.padStart(6)
@@ -328,6 +343,97 @@ async function controls(panel, island) {
   check('and all of it forgotten', (await panel.state()).clips.list.length === 0)
 }
 
+const openPage = (panel, name) =>
+  panel.run(
+    `[...document.querySelectorAll('nav button')].find((b) => b.textContent === '${name}').click()`
+  )
+
+async function desk(panel, island) {
+  const state = async () => (await panel.state()).desk
+  const until = async (ok) => {
+    for (let i = 0; i < 100; i++) {
+      const now = await state()
+      if (ok(now)) return now
+      await wait(100)
+    }
+    return state()
+  }
+  writeFileSync(join(sandbox, 'screen.png'), await panel.picture())
+  await openPage(panel, 'Desk')
+  await wait(500)
+  await panel.shot('desk')
+
+  const server = createServer().listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const { port } = server.address()
+  await panel.run(`(() => {
+    const input = document.querySelector('.socket input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${port}')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  let now = await until(({ port: found }) => found?.number === port)
+  check('the program on a port is found', now.port?.id === process.pid, now.port)
+  server.close()
+
+  await panel.press('Save the open windows here')
+  now = await until(({ spaces }) => spaces[0].length)
+  if (now.spaces[0].length) {
+    check('the open windows are saved as a workspace', true)
+    await panel.shot('desk-on')
+    await panel.press('Forget workspace 1')
+    check('and forgotten', !(await state()).spaces[0].length)
+  }
+
+  await panel.press('Copy a colour from the screen')
+  let lens = await connect('lens')
+  await until(({ lens: open }) => open === 'colour')
+  for (let i = 0; i < 60 && !(await lens.run("!!document.querySelector('.loupe b')")); i++)
+    await wait(100)
+  await lens.shot('lens-colour')
+  const hex = await lens.run("document.querySelector('.loupe b').textContent")
+  await lens.key('Enter')
+  now = await until(({ colour }) => colour)
+  check('a colour is copied', now.colour === hex && readFileSync(board, 'utf8') === hex, [hex, now])
+  await island.shot('island-colour')
+
+  const box = async (label) => {
+    await until(({ lens: open }) => !open)
+    await panel.press(label)
+    lens = await connect('lens')
+    for (let i = 0; i < 60 && !(await lens.run("!!document.querySelector('.box')")); i++)
+      await wait(100)
+    const [w, h] = await lens.run('[innerWidth, innerHeight]')
+    await lens.mouse('mousePressed', 4, 4)
+    await lens.mouse('mouseMoved', w * 0.3, h * 0.4)
+    await lens.shot(`lens-${label.split(' ')[0].toLowerCase()}`)
+    await lens.mouse('mouseReleased', w * 0.6, h * 0.6)
+  }
+  await box('Copy text from the screen')
+  for (let i = 0; i < 100 && !/Panel/.test(readFileSync(board, 'utf8')); i++) await wait(100)
+  const text = readFileSync(board, 'utf8')
+  check('text on the screen is copied', /Tactless/.test(text) && /Panel/.test(text), text)
+
+  await box('Pin a part of the screen')
+  now = await until(({ shots }) => shots === 1)
+  check('a part of the screen is pinned', now.shots === 1, now.shots)
+  const shot = await connect('shot-window')
+  await shot.press('Draw')
+  await shot.mouse('mousePressed', 60, 60)
+  await shot.mouse('mouseMoved', 160, 120)
+  await shot.mouse('mouseReleased', 160, 120)
+  await shot.shot('shot-window')
+  await shot.press('Copy')
+  await wait(200)
+  check('and can be copied', /^picture \d/.test(readFileSync(board, 'utf8')))
+  await shot.run("document.querySelector('[aria-label=Close]').click()")
+  check('and closed', (await until(({ shots }) => !shots)).shots === 0)
+  await panel.press('Pin a part of the screen')
+  lens = await connect('lens')
+  await wait(400)
+  await lens.key('Escape')
+  check('Escape closes the screen picture', !(await until(({ lens: open }) => !open)).lens)
+}
+
 async function desktop(panel, island) {
   await panel.press('Timer on the island')
   await panel.run(
@@ -451,10 +557,7 @@ async function desktop(panel, island) {
   await panel.press('Island')
   check('and shown again', (await panel.state()).island.shown)
 
-  const page = (name) =>
-    panel.run(
-      `[...document.querySelectorAll('nav button')].find((b) => b.textContent === '${name}').click()`
-    )
+  const page = (name) => openPage(panel, name)
   const phase = async (wanted) => {
     for (let i = 0; i < 150 && (await panel.state()).clean.phase !== wanted; i++) await wait(100)
     return (await panel.state()).clean
@@ -585,8 +688,10 @@ async function desktop(panel, island) {
 try {
   const panel = await connect('panel')
   const island = await connect('island')
-  await wait(2500)
-  await (part === 'controls' ? controls : desktop)(panel, island)
+  for (let i = 0; i < 100 && !(await panel.run("!!document.querySelector('nav button')")); i++)
+    await wait(100)
+  await wait(2000)
+  await { controls, desktop, desk }[part](panel, island)
 } catch (error) {
   failed++
   console.error(error)

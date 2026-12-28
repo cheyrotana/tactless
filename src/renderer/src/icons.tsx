@@ -195,6 +195,13 @@ export const NetworkIcon = solid(
 export const PlugIcon = solid(
   <path d="M7 2h3v5h4V2h3v5h2v5a7 7 0 0 1-5.500 6.800V22h-3v-3.200A7 7 0 0 1 5 12V7h2z" />
 )
+export const PushpinIcon = solid(<path d="M8 2h8l-1 7 4 4v2h-5.500v7h-3v-7H5v-2l4-4z" />)
+export const DropIcon = solid(
+  <path d="M12 2c4 5 7 8.500 7 12.500a7 7 0 0 1-14 0C5 10.500 8 7 12 2z" />
+)
+export const CameraIcon = line(<path d="M3 8V3h5M16 3h5v5M21 16v5h-5M8 21H3v-5M12 9v6M9 12h6" />)
+export const TextIcon = line(<path d="M5 8V5h14v3M12 5v14M9 19h6" />)
+export const PenIcon = solid(<path d="M16 2l6 6L8 22H2v-6z" />)
 export const MoonIcon = solid(<path d="M20 14.500A9 9 0 0 1 9.500 4a9 9 0 1 0 10.500 10.500z" />)
 export const BatteryIcon = solid(
   <path

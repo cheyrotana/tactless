@@ -6,6 +6,12 @@ import { act, useDrag } from './hooks'
 import { siren } from './siren'
 import {
   BatteryIcon,
+  CameraIcon,
+  DesktopIcon,
+  DropIcon,
+  LayersIcon,
+  PushpinIcon,
+  TextIcon,
   BinIcon,
   ClipboardIcon,
   ClockIcon,
@@ -48,6 +54,13 @@ const FACES: Record<Tool, { color: string; icon: React.ReactNode }> = {
   off: { color: 'var(--color-purple)', icon: PowerIcon },
   lid: { color: 'var(--color-mint)', icon: LaptopIcon },
   dark: { color: 'var(--color-sun)', icon: MoonIcon },
+  top: { color: 'var(--color-coral)', icon: PushpinIcon },
+  focus: { color: 'var(--color-purple)', icon: LayersIcon },
+  socket: { color: 'var(--color-green)', icon: PlugIcon },
+  spaces: { color: 'var(--color-blue)', icon: DesktopIcon },
+  colour: { color: 'var(--color-pink)', icon: DropIcon },
+  shot: { color: 'var(--color-orange)', icon: CameraIcon },
+  read: { color: 'var(--color-mint)', icon: TextIcon },
   mac: { color: 'var(--color-red)', icon: null }
 }
 

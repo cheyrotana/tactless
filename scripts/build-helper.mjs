@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-const sources = ['helper/Helper.cs', 'helper/Ports.cs', 'helper/Power.cs'].map((file) =>
-  resolve(file)
+const sources = ['helper/Helper.cs', 'helper/Ports.cs', 'helper/Power.cs', 'helper/Desk.cs'].map(
+  (file) => resolve(file)
 )
 const output = resolve('resources/helper.exe')
 const fresh =
@@ -19,7 +19,7 @@ if (process.platform === 'win32' && !fresh) {
     join(net, 'System.Runtime.InteropServices.WindowsRuntime.dll'),
     join(net, 'System.Runtime.WindowsRuntime.dll'),
     join(net, 'System.Management.dll'),
-    ...['Foundation', 'Devices', 'Media', 'Storage'].map((name) =>
+    ...['Foundation', 'Devices', 'Globalization', 'Graphics', 'Media', 'Storage'].map((name) =>
       join(metadata, `Windows.${name}.winmd`)
     )
   ]

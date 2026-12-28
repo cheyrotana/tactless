@@ -1,8 +1,16 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import type { App, Ports } from '../shared/types'
+import type { App, Desk, Placed, Ports } from '../shared/types'
 import { sandbox } from './sandbox'
 import program from '../../resources/helper.exe?asset&asarUnpack'
+
+export type DeskMessage =
+  | { t: 'mixer'; apps: Desk['mixer'] }
+  | { t: 'front'; app: string | null; top: boolean; raised: number; hidden: number }
+  | { t: 'owner'; port: number; id: number; name: string }
+  | { t: 'layout'; list: Placed[] }
+  | { t: 'read'; text: string }
+  | { t: 'refused'; what: 'top' | 'stop' }
 
 export type HelperMessage =
   | {
@@ -28,6 +36,7 @@ export type HelperMessage =
   | { t: 'music' | 'volume' | 'system'; none: true }
   | { t: 'light'; level: number }
   | ({ t: 'ports' } & Ports)
+  | DeskMessage
   | { t: 'has'; wifi: boolean; light: boolean }
   | { t: 'wifi'; signal: number | null }
   | { t: 'lux'; lux: number }
@@ -72,12 +81,16 @@ export class Helper {
   }
 
   send(command: string): void {
-    if (sandbox && !/^(pin|places|remember|apps|system|watch|ports|wifi|lux)/.test(command)) return
+    if (
+      sandbox &&
+      !/^(pin|places|remember|apps|system|watch|ports|wifi|lux|self|find|layout|read)/.test(command)
+    )
+      return
     this.child?.stdin.write(command + '\n')
   }
 
   /** A setting that a restarted helper has to be told again. */
-  set(name: 'system' | 'watch' | 'ports' | 'wifi' | 'lux' | 'lid', value: string): void {
+  set(name: 'system' | 'watch' | 'ports' | 'wifi' | 'lux' | 'lid' | 'self', value: string): void {
     if (this.standing.get(name) === value) return
     this.standing.set(name, value)
     this.send(`${name} ${value}`)

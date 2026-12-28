@@ -90,7 +90,7 @@ static class Helper
     const uint FILES = 15;
     const int MOST_FILES = 200;
     static volatile bool measuring, plugs;
-    static string lastPorts;
+    static string lastPorts, lastMixer;
     static volatile string watched;
 
     [MTAThread]
@@ -111,6 +111,7 @@ static class Helper
                 else Commands.Add(line);
             }
             Safely(() => Power.Stay(0));
+            Safely(Desk.Leave);
             Environment.Exit(0);
         }) { IsBackground = true }.Start();
         new Thread(Measure) { IsBackground = true }.Start();
@@ -125,6 +126,8 @@ static class Helper
             if (!Safely(ReadMusic)) { manager = null; Emit(ref lastMusic, "{\"t\":\"music\",\"none\":true}"); }
             if (!Safely(ReadVolume)) Emit(ref lastVolume, "{\"t\":\"volume\",\"none\":true}");
             Safely(ReadFull);
+            Safely(Desk.Follow);
+            Safely(() => Emit(ref lastMixer, Desk.Mixer()));
             Safely(ReadCopies);
         }
     }
@@ -136,7 +139,7 @@ static class Helper
     }
 
     // AsTask() would do this, but it only compiles with the Windows SDK installed.
-    static T Wait<T>(IAsyncOperation<T> work)
+    public static T Wait<T>(IAsyncOperation<T> work)
     {
         for (var i = 0; work.Status == AsyncStatus.Started; i++)
         {
@@ -168,6 +171,15 @@ static class Helper
             case "wifi": Power.Walking = part[1] == "1"; break;
             case "lux": Power.Watching = part[1] == "1"; break;
             case "dark": Power.Dark(part[1] == "1"); break;
+            case "self": Desk.Self = uint.Parse(part[1]); break;
+            case "top": Desk.Top(); break;
+            case "focus": Desk.Focus(part[1] == "1"); break;
+            case "app-volume": Desk.SetVolume(Decode(part[1]), int.Parse(part[2])); break;
+            case "find": Desk.Find(int.Parse(part[1])); break;
+            case "end": Desk.Stop(int.Parse(part[1]), uint.Parse(part[2])); break;
+            case "layout": Desk.Layout(); break;
+            case "arrange": { var text = Decode(part[1]); new Thread(() => Safely(() => Desk.Arrange(text))) { IsBackground = true }.Start(); break; }
+            case "read": { var path = Decode(part[1]); new Thread(() => Safely(() => Desk.ReadText(path))) { IsBackground = true }.Start(); break; }
             case "ports": plugs = part[1] == "1"; break;
             case "system": measuring = part[1] == "1"; break;
             case "watch": watched = part.Length > 1 && part[1] != "" ? Decode(part[1]) : null; break;

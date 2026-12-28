@@ -10,11 +10,24 @@ static class Power
     [DllImport("powrprof.dll")] static extern uint PowerReadDCValueIndex(IntPtr root, IntPtr scheme, ref Guid group, ref Guid setting, out uint value);
     [DllImport("powrprof.dll")] static extern uint PowerWriteDCValueIndex(IntPtr root, IntPtr scheme, ref Guid group, ref Guid setting, uint value);
     [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr memory);
+    [DllImport("kernel32.dll")] static extern uint SetThreadExecutionState(uint state);
+    [DllImport("kernel32.dll")] static extern bool GetSystemPowerStatus(out Status status);
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Status
+    {
+        public byte Plugged, Charge, Percent, Saver;
+        public int Left, Full;
+    }
+
+    const uint CONTINUOUS = 0x80000000, SYSTEM = 1;
 
     static Guid buttons = new Guid("4f971e89-eebd-4455-a8de-9e59040e7347");
     static Guid lid = new Guid("5ca83367-6e45-459f-a27b-476b1d01c936");
     static readonly object Gate = new object();
     static uint[] before;
+    static volatile bool staying;
+    static bool holding;
 
     static bool Lid(Func<uint, uint, uint[]> next)
     {
@@ -39,9 +52,18 @@ static class Power
         Console.WriteLine("{\"t\":\"lid\",\"was\":" + (was == null ? "null" : "[" + was[0] + "," + was[1] + "]") + "}");
     }
 
+    /** Windows ties this to the thread that asks, so only the main loop may call it. */
+    public static void Hold()
+    {
+        Status status;
+        var hold = staying && GetSystemPowerStatus(out status) && status.Plugged == 1;
+        if (hold != holding && SetThreadExecutionState(hold ? CONTINUOUS | SYSTEM : CONTINUOUS) != 0) holding = hold;
+    }
+
     /** Stays on while plugged in, or puts it back. */
     public static void Stay(bool on)
     {
+        staying = on;
         lock (Gate)
         {
             if (!on)

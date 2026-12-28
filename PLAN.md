@@ -29,6 +29,7 @@ Version 1 works: the panel, the island, music and timer with desktop widgets, vo
 - **Repos:** found by looking five folders deep on every fixed drive, at most once an hour. Only found repos can be opened. Unsaved work means changed files, or commits on the current branch that are on no remote. Other branches are not counted, because one that was squashed and merged would show up forever. A repo without a remote has nothing to push.
 - **Modes:** Everyday puts the volume back to what it was before the first mode. Changing the volume or keep awake by hand leaves the mode.
 - **Keep awake:** the knob sets how long, up to 8 hours or without a limit. It can also wait for a program to close. That goes by name, so with two of them open it waits for both.
+- **Closed lid:** while plugged in, closing the lid does nothing and the PC does not sleep from being idle. On battery nothing changes, so a closed laptop in a bag still sleeps.
 - **Volume keys:** while the island is on screen, Tactless answers them itself, because that is what keeps the Windows popup away. The brightness keys go straight to the screen, so there Windows still shows its own popup as well.
 - **Shortcuts:** Ctrl+Alt+V searches the clipboard and pastes into the window that was in front. Ctrl+Alt+R searches repos. Ctrl+Alt+F hides every other window. Ctrl+Alt+C copies a colour, Ctrl+Alt+S pins a part of the screen and Ctrl+Alt+T copies the text in it.
 

@@ -128,6 +128,7 @@ static class Helper
             if (!Safely(ReadMusic)) { manager = null; Emit(ref lastMusic, "{\"t\":\"music\",\"none\":true}"); }
             if (!Safely(ReadVolume)) Emit(ref lastVolume, "{\"t\":\"volume\",\"none\":true}");
             Safely(ReadFull);
+            Safely(Power.Hold);
             Safely(Desk.Follow);
             Safely(() => Emit(ref lastMixer, Desk.Mixer()));
             Safely(ReadCopies);

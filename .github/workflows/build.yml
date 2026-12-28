@@ -1,0 +1,87 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build:win -- --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tactless
+          path: |
+            dist/*-setup.exe
+            dist/*-setup.exe.blockmap
+            dist/latest.yml
+          if-no-files-found: error
+      - run: npx electron-builder --win --publish never --config scripts/next-version.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: next
+          path: |
+            next/*-setup.exe
+            next/latest.yml
+          if-no-files-found: error
+
+  try:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: tactless
+          path: files
+      - uses: actions/download-artifact@v4
+        with:
+          name: next
+          path: next
+      - name: Install, open and update the app
+        shell: pwsh
+        run: |
+          Start-Process (Get-Item files/*-setup.exe) -ArgumentList '/S' -Wait
+          Stop-Process -Name tactless -ErrorAction SilentlyContinue
+          node scripts/try-installed.mjs "$env:LOCALAPPDATA/Programs/tactless/tactless.exe" window.png next
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window
+          path: window.png
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [build, try]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: tactless
+          path: files
+      - name: Check the tag matches the version in package.json
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --title "Tactless ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

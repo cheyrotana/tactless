@@ -5,7 +5,7 @@ import Clipboard from './Clipboard'
 import Repos from './Repos'
 import { Awake, Music, RedButton, System, Timer, Volume } from './blocks'
 import { act } from './hooks'
-import { CloseIcon, IslandIcon, MinimiseIcon } from './icons'
+import { CloseIcon, IslandIcon, MinimiseIcon, UpdateIcon } from './icons'
 
 function Joke({ onClose }: { onClose: () => void }): React.JSX.Element {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -115,16 +115,29 @@ export default function Panel({ state }: { state: State }): React.JSX.Element {
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className="island-key"
-          aria-label="Island"
-          title={state.island.shown ? 'Hide the island' : 'Show the island'}
-          aria-pressed={state.island.shown}
-          onClick={() => act({ do: 'island' })}
-        >
-          {IslandIcon}
-        </button>
+        <div className="side-keys">
+          <button
+            type="button"
+            className="island-key"
+            aria-label="Island"
+            title={state.island.shown ? 'Hide the island' : 'Show the island'}
+            aria-pressed={state.island.shown}
+            onClick={() => act({ do: 'island' })}
+          >
+            {IslandIcon}
+          </button>
+          {state.update && (
+            <button
+              type="button"
+              className="island-key new"
+              aria-label="Update"
+              title={`Restart to update to ${state.update}`}
+              onClick={() => act({ do: 'update' })}
+            >
+              {UpdateIcon}
+            </button>
+          )}
+        </div>
       </aside>
       <div className="body">
         <header>

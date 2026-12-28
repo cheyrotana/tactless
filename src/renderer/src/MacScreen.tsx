@@ -65,7 +65,7 @@ export function Dock({ state }: { state: State }): React.JSX.Element {
       label: 'Keep awake',
       color: 'purple',
       icon: SwitchIcon,
-      on: state.awake,
+      on: state.awake.on,
       press: () => act({ do: 'awake' })
     },
     {

@@ -1,10 +1,22 @@
 import { BrowserWindow, screen, shell, type BrowserWindowConstructorOptions } from 'electron'
 import { join } from 'node:path'
 import icon from '../../resources/icon.png?asset'
-import type { View } from '../shared/types'
+import type { Pinnable, View } from '../shared/types'
 
 const MENU_HEIGHT = 30
 const DOCK_HEIGHT = 110
+
+/** Its size, then how far it first sits from the right and from the top of the screen. */
+const WIDGETS: Record<Pinnable, [number, number, number, number]> = {
+  music: [336, 224, 24, 60],
+  timer: [224, 224, 376, 60],
+  volume: [140, 224, 616, 60],
+  awake: [276, 176, 772, 60],
+  mac: [276, 176, 1064, 60],
+  system: [280, 330, 24, 300],
+  repos: [390, 330, 320, 300],
+  clips: [390, 330, 726, 300]
+}
 
 function open(view: View, options: BrowserWindowConstructorOptions): BrowserWindow {
   const window = new BrowserWindow({
@@ -79,12 +91,8 @@ export function openPicker(): BrowserWindow {
   return window
 }
 
-export function openWidget(
-  view: 'music' | 'timer',
-  place: [number, number] | undefined
-): BrowserWindow {
-  const width = view === 'music' ? 336 : 224
-  const height = 224
+export function openWidget(view: Pinnable, place: [number, number] | undefined): BrowserWindow {
+  const [width, height, right, top] = WIDGETS[view]
   const { workArea } = screen.getPrimaryDisplay()
   const seen = place && screen.getDisplayMatching({ x: place[0], y: place[1], width, height })
   const visible =
@@ -96,7 +104,10 @@ export function openWidget(
     place[1] + height > seen.workArea.y + 40
   const [x, y] = visible
     ? place
-    : [workArea.x + workArea.width - (view === 'music' ? 360 : 600), workArea.y + 60]
+    : [
+        workArea.x + Math.max(0, workArea.width - right - width),
+        workArea.y + Math.max(0, Math.min(top, workArea.height - height))
+      ]
   return openLayer(view, { width, height, x, y })
 }
 

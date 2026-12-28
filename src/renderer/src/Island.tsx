@@ -16,6 +16,7 @@ import {
   PrevIcon,
   RecordIcon,
   SpeakerIcon,
+  SunIcon,
   SwitchIcon
 } from './icons'
 
@@ -26,6 +27,7 @@ const CLOSE_MS = 1000
 const FACES: Record<Tool, { color: string; icon: React.ReactNode }> = {
   music: { color: 'var(--color-pink)', icon: RecordIcon },
   volume: { color: 'var(--color-blue)', icon: SpeakerIcon },
+  light: { color: 'var(--color-sun)', icon: SunIcon },
   timer: { color: 'var(--color-orange)', icon: ClockIcon },
   awake: { color: 'var(--color-purple)', icon: SwitchIcon },
   system: { color: 'var(--color-mint)', icon: null },
@@ -157,7 +159,17 @@ export default function Island({ state }: { state: State }): React.JSX.Element {
     rows = (
       <div className="row" key={note.tool}>
         <Face tool={note.tool} art={music?.art} />
-        <b>{note.title}</b>
+        {note.level === undefined ? (
+          <b>{note.title}</b>
+        ) : (
+          <s aria-label={note.title}>
+            <span
+              style={
+                { width: `${note.level}%`, '--c': FACES[note.tool].color } as React.CSSProperties
+              }
+            />
+          </s>
+        )}
         <i>{note.tool === 'timer' && timer.running ? clock(timer) : note.value}</i>
       </div>
     )

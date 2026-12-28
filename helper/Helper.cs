@@ -1,7 +1,11 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Linq;
+using System.Management;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -44,8 +48,22 @@ interface IEndpointVolume
     [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool mute);
 }
 
+class Running
+{
+    public long Id, Born, Time, Memory;
+    public string Name;
+}
+
 static class Helper
 {
+    [DllImport("ntdll.dll")] static extern int NtQuerySystemInformation(int what, IntPtr data, int size, out int needed);
+    [DllImport("user32.dll")] static extern bool EmptyClipboard();
+    [DllImport("user32.dll")] static extern IntPtr SetClipboardData(uint format, IntPtr memory);
+    [DllImport("kernel32.dll")] static extern IntPtr GlobalAlloc(uint flags, UIntPtr size);
+    [DllImport("kernel32.dll")] static extern IntPtr GlobalFree(IntPtr memory);
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern uint DragQueryFile(IntPtr drop, uint index, StringBuilder name, uint size);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowEx(uint extended, string cls, string name, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr extra);
+    [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr window);
     [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
     [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern uint RegisterClipboardFormat(string name);
@@ -69,6 +87,10 @@ static class Helper
     static int artTries;
     static uint copies = GetClipboardSequenceNumber();
     static IntPtr before;
+    const uint FILES = 15;
+    const int MOST_FILES = 200;
+    static volatile bool measuring;
+    static volatile string watched;
 
     [MTAThread]
     static void Main()
@@ -83,10 +105,14 @@ static class Helper
                 // These two cannot wait for the main loop: the window in front changes meanwhile.
                 if (line == "remember") { before = GetForegroundWindow(); Console.WriteLine("{\"t\":\"remembered\"}"); }
                 else if (line == "paste") Safely(Paste);
+                // Here and not in the main loop, so that a paste sent right after finds the files.
+                else if (line.StartsWith("files ")) Safely(() => WriteFiles(Decode(line.Substring(6)).Split('\n')));
                 else Commands.Add(line);
             }
             Environment.Exit(0);
         }) { IsBackground = true }.Start();
+        new Thread(Measure) { IsBackground = true }.Start();
+        new Thread(() => Safely(WatchLight)) { IsBackground = true }.Start();
 
         while (true)
         {
@@ -134,6 +160,9 @@ static class Helper
             case "volume": Endpoint(v => v.SetMasterVolumeLevelScalar(int.Parse(part[1]) / 100f, IntPtr.Zero)); break;
             case "mute": Endpoint(v => v.SetMute(part[1] == "1", IntPtr.Zero)); break;
             case "places": Console.WriteLine("{\"t\":\"places\",\"drives\":[" + string.Join(",", Drives()) + "],\"apps\":[" + string.Join(",", Apps()) + "]}"); break;
+            case "system": measuring = part[1] == "1"; break;
+            case "watch": watched = part.Length > 1 && part[1] != "" ? Decode(part[1]) : null; break;
+            case "apps": Console.WriteLine("{\"t\":\"apps\",\"list\":[" + string.Join(",", Open()) + "]}"); break;
             case "pin": Pin(new IntPtr(long.Parse(part[1]))); break;
         }
     }
@@ -161,7 +190,74 @@ static class Helper
         var now = GetClipboardSequenceNumber();
         if (now == copies) return;
         copies = now;
-        Console.WriteLine("{\"t\":\"copied\",\"secret\":" + Json(Secret()) + "}");
+        var secret = Secret();
+        var files = new List<string>();
+        if (!secret && IsClipboardFormatAvailable(FILES)) files = ReadFiles();
+        Console.WriteLine("{\"t\":\"copied\",\"secret\":" + Json(secret) + ",\"files\":[" + string.Join(",", files.Select(Json)) + "]}");
+    }
+
+    static string Decode(string text) { return Encoding.UTF8.GetString(Convert.FromBase64String(text)); }
+
+    static bool Clipboard(IntPtr owner)
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            if (OpenClipboard(owner)) return true;
+            Thread.Sleep(20);
+        }
+        return false;
+    }
+
+    static List<string> ReadFiles()
+    {
+        var files = new List<string>();
+        if (!Clipboard(IntPtr.Zero)) return files;
+        try
+        {
+            var drop = GetClipboardData(FILES);
+            if (drop == IntPtr.Zero) return files;
+            var count = Math.Min(MOST_FILES, DragQueryFile(drop, 0xFFFFFFFF, null, 0));
+            for (uint i = 0; i < count; i++)
+            {
+                var name = new StringBuilder((int)DragQueryFile(drop, i, null, 0) + 1);
+                DragQueryFile(drop, i, name, (uint)name.Capacity);
+                files.Add(name.ToString());
+            }
+            return files;
+        }
+        finally { CloseClipboard(); }
+    }
+
+    static void WriteFiles(string[] files)
+    {
+        var names = Encoding.Unicode.GetBytes(string.Join("\0", files) + "\0\0");
+        var drop = new byte[20 + names.Length];
+        drop[0] = 20;
+        drop[16] = 1;
+        names.CopyTo(drop, 20);
+        // Windows only takes data from a window. It must be gone before the next copy: that copy
+        // would wait for an answer that never comes, since nothing here reads window messages.
+        var owner = CreateWindowEx(0, "STATIC", null, 0, 0, 0, 0, 0, new IntPtr(-3), IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        try
+        {
+            if (!Clipboard(owner)) throw new Exception("The clipboard is busy");
+            try
+            {
+                EmptyClipboard();
+                Give(FILES, drop);
+                Give(RegisterClipboardFormat("Preferred DropEffect"), new byte[] { 1, 0, 0, 0 });
+            }
+            finally { CloseClipboard(); }
+        }
+        finally { DestroyWindow(owner); }
+    }
+
+    static void Give(uint format, byte[] bytes)
+    {
+        var memory = GlobalAlloc(2, new UIntPtr((uint)bytes.Length));
+        Marshal.Copy(bytes, 0, GlobalLock(memory), bytes.Length);
+        GlobalUnlock(memory);
+        if (SetClipboardData(format, memory) == IntPtr.Zero) GlobalFree(memory);
     }
 
     // Password managers mark what they copy with these, so that no history keeps it.
@@ -286,6 +382,143 @@ static class Helper
         int state;
         SHQueryUserNotificationState(out state);
         Emit(ref lastFull, "{\"t\":\"full\",\"on\":" + Json(state >= 2 && state <= 4) + "}");
+    }
+
+    static void WatchLight()
+    {
+        using (var screens = new ManagementObjectSearcher("root\\WMI", "SELECT CurrentBrightness FROM WmiMonitorBrightness"))
+            foreach (var screen in screens.Get()) Light(screen["CurrentBrightness"]);
+        var watcher = new ManagementEventWatcher("root\\WMI", "SELECT * FROM WmiMonitorBrightnessEvent");
+        while (true) Light(watcher.WaitForNextEvent()["Brightness"]);
+    }
+
+    static void Light(object level) { Console.WriteLine("{\"t\":\"light\",\"level\":" + Convert.ToInt32(level) + "}"); }
+
+    // The names, sizes and times of all programs in one call. Asking each one takes far longer.
+    static List<Running> Programs()
+    {
+        for (var size = 1 << 20; ;)
+        {
+            var data = Marshal.AllocHGlobal(size);
+            try
+            {
+                int needed;
+                var result = NtQuerySystemInformation(5, data, size, out needed);
+                if (result == unchecked((int)0xC0000004)) { size = needed + (1 << 16); continue; }
+                if (result != 0) throw new Exception("No programs: " + result);
+                var list = new List<Running>();
+                for (var at = data; ;)
+                {
+                    var length = Marshal.ReadInt16(at, 56);
+                    var name = length > 0 ? Marshal.PtrToStringUni(Marshal.ReadIntPtr(at, 64), length / 2) : "";
+                    if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = name.Substring(0, name.Length - 4);
+                    list.Add(new Running
+                    {
+                        Id = Marshal.ReadInt64(at, 80),
+                        Born = Marshal.ReadInt64(at, 32),
+                        Time = Marshal.ReadInt64(at, 40) + Marshal.ReadInt64(at, 48),
+                        Memory = Marshal.ReadInt64(at, 8),
+                        Name = name
+                    });
+                    var next = Marshal.ReadInt32(at, 0);
+                    if (next == 0) return list;
+                    at = IntPtr.Add(at, next);
+                }
+            }
+            finally { Marshal.FreeHGlobal(data); }
+        }
+    }
+
+    static IEnumerable<string> Open()
+    {
+        var session = Process.GetCurrentProcess().SessionId;
+        return Process.GetProcesses()
+            .Where(app => app.SessionId == session)
+            .Select(app => new { app.ProcessName, Title = app.MainWindowTitle, app.WorkingSet64 })
+            .GroupBy(app => app.ProcessName)
+            .Select(group => new { Name = group.Key, Title = group.Max(app => app.Title), Memory = group.Sum(app => app.WorkingSet64) })
+            .OrderByDescending(app => app.Title != "").ThenByDescending(app => app.Memory)
+            .Select(app => "{\"name\":" + Json(app.Name) + ",\"title\":" + Json(app.Title) + "}");
+    }
+
+    static void Measure()
+    {
+        Dictionary<string, long> times = null;
+        Dictionary<string, CounterSample> engines = null;
+        long traffic = 0;
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            Thread.Sleep(1500);
+            var name = watched;
+            if (!measuring) { times = null; engines = null; }
+            if (!measuring && name == null) continue;
+            Safely(() =>
+            {
+                var programs = Programs();
+                if (name != null && !programs.Any(one => one.Name.Equals(name, StringComparison.OrdinalIgnoreCase)))
+                {
+                    if (watched == name) watched = null;
+                    Console.WriteLine("{\"t\":\"ended\",\"name\":" + Json(name) + "}");
+                }
+                if (!measuring) return;
+
+                var seconds = clock.Elapsed.TotalSeconds;
+                clock.Restart();
+                var before = times;
+                var old = engines;
+                var oldTraffic = traffic;
+                times = programs.ToDictionary(one => one.Id + " " + one.Born, one => one.Time);
+                engines = Engines();
+                traffic = Traffic();
+                if (before == null) return;
+
+                var apps = programs.Where(one => one.Id > 4 && one.Name != "Memory Compression" && one.Name != "MemCompression").GroupBy(one => one.Name);
+                var busy = apps.Select(app => new
+                {
+                    app.Key,
+                    Time = app.Sum(one =>
+                    {
+                        long was;
+                        return before.TryGetValue(one.Id + " " + one.Born, out was) ? one.Time - was : 0;
+                    })
+                }).OrderByDescending(app => app.Time).First();
+                var big = apps.Select(app => new { app.Key, Memory = app.Sum(one => one.Memory) }).OrderByDescending(app => app.Memory).First();
+                var share = (int)Math.Round(busy.Time / 1e5 / seconds / Environment.ProcessorCount);
+                Console.WriteLine("{\"t\":\"system\",\"gpu\":" + (old == null || engines == null ? "null" : Graphics(old, engines).ToString())
+                    + ",\"network\":" + (long)Math.Max(0, (traffic - oldTraffic) / seconds)
+                    + ",\"busiest\":{\"name\":" + Json(busy.Key) + ",\"share\":" + Math.Min(100, share) + "}"
+                    + ",\"biggest\":{\"name\":" + Json(big.Key) + ",\"size\":" + big.Memory + "}}");
+            });
+        }
+    }
+
+    static Dictionary<string, CounterSample> Engines()
+    {
+        try
+        {
+            var all = new PerformanceCounterCategory("GPU Engine").ReadCategory()["Utilization Percentage"];
+            return all.Values.Cast<InstanceData>().ToDictionary(one => one.InstanceName, one => one.Sample);
+        }
+        catch (InvalidOperationException) { return null; }
+    }
+
+    // A graphics card has several engines. Like Task Manager, this is the one that works hardest.
+    static int Graphics(Dictionary<string, CounterSample> old, Dictionary<string, CounterSample> now)
+    {
+        return now.Where(one => old.ContainsKey(one.Key))
+            .GroupBy(one => one.Key.Substring(one.Key.IndexOf("luid")), one => CounterSample.Calculate(old[one.Key], one.Value))
+            .Select(engine => (int)Math.Min(100, Math.Round(engine.Sum())))
+            .DefaultIfEmpty(0).Max();
+    }
+
+    static long Traffic()
+    {
+        return NetworkInterface.GetAllNetworkInterfaces()
+            .Where(one => one.OperationalStatus == OperationalStatus.Up && one.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+            .Select(one => one.GetIPStatistics())
+            .Select(one => one.BytesReceived + one.BytesSent)
+            .DefaultIfEmpty(0).Max();
     }
 
     static void Emit(ref string last, string line)

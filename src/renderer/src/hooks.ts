@@ -38,7 +38,10 @@ export function useDrag(active: boolean): boolean {
       act({ do: 'drag', phase, x: Math.round(screenX), y: Math.round(screenY) })
     const down = (event: PointerEvent): void => {
       if (event.button || !(event.target instanceof Element)) return
-      if (event.target.closest('button, [role=slider]') || !event.target.closest('[data-drag]'))
+      if (
+        event.target.closest('button:not([data-drag]), [role=slider]') ||
+        !event.target.closest('[data-drag]')
+      )
         return
       from = event
     }

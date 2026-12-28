@@ -4,7 +4,15 @@
 
 One small Windows app with many tools, shown as one big control panel. For laptops and desktops.
 
-Version 1 runs on Windows:
+## Install
+
+Download `tactless-<version>-setup.exe` from the [latest release](https://github.com/cheyrotana/tactless/releases/latest) and run it. If Windows shows "Windows protected your PC", choose **More info › Run anyway**. That appears because the app is not signed.
+
+Tactless updates itself. When a new version is ready, a yellow button appears at the bottom left.
+
+## For developers
+
+You need [Node.js](https://nodejs.org) 22.12 or newer.
 
 ```
 npm install

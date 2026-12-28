@@ -1,26 +1,22 @@
 import type { State } from '../../shared/types'
+import { unsaved } from '../../shared/unsaved'
+import { Pin } from './blocks'
 import { act } from './hooks'
-import { SearchIcon } from './icons'
+import { SearchIcon, UnsavedIcon } from './icons'
 import { WAY_FACES } from './ways'
 
 const TURN = 30
 const STEPS: Record<string, number> = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }
 
 export default function Repos({ state }: { state: State }): React.JSX.Element {
-  const { list, at, ways, status } = state.repos
+  const { list, at, ways, work } = state.repos
   const repo = list[at]
-  const facts = status
-    ? [
-        status.branch,
-        status.changed && `${status.changed} changed`,
-        status.ahead && `${status.ahead} to push`
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : ''
+  const status = repo && work[repo.path]
+  const facts = [status?.branch, unsaved(status)].filter(Boolean).join(' · ')
+  const count = list.filter(({ path }) => unsaved(work[path])).length
   const turn = (by: number): void => act({ do: 'repo', at: at + by })
   return (
-    <section className={`m repos ${repo ? 'on' : ''}`} aria-label="Repos">
+    <section data-drag className={`m repos ${repo ? 'on' : ''}`} aria-label="Repos">
       <h2>Repos</h2>
       <div className="screen">
         <div style={{ translate: `0 ${at * -100}%` }}>
@@ -66,6 +62,18 @@ export default function Repos({ state }: { state: State }): React.JSX.Element {
             {WAY_FACES[way].icon}
           </button>
         ))}
+      </div>
+      <div className="ways top-ways">
+        <button
+          type="button"
+          aria-label="Unsaved work"
+          title="Unsaved work"
+          disabled={!count}
+          onClick={() => act({ do: 'pick', what: 'work' })}
+        >
+          {UnsavedIcon}
+          {count > 0 && <sup>{count}</sup>}
+        </button>
         <button
           type="button"
           aria-label="Search repos"
@@ -76,6 +84,7 @@ export default function Repos({ state }: { state: State }): React.JSX.Element {
           {SearchIcon}
         </button>
       </div>
+      <Pin tool="repos" state={state} />
     </section>
   )
 }

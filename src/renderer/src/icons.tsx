@@ -157,6 +157,25 @@ export const CodeIcon = line(<path d="M8 6l-6 6 6 6M16 6l6 6-6 6" />)
 export const TerminalIcon = line(<path d="M4 5l7 7-7 7M13 19h7" />)
 export const CursorIcon = solid(<path d="M5 2l15 11-7 1.500L9.500 21z" />)
 export const ClaudeIcon = line(<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9" />)
+export const AppIcon = solid(
+  <path
+    fillRule="evenodd"
+    d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 6v9h14V9z"
+  />
+)
+export const UnsavedIcon = line(<path d="M12 16V4M6 9l6-6 6 6M4 21h16" />)
+export const UpdateIcon = line(<path d="M20 12a8 8 0 1 1-2.500-5.800M20 2v5.500h-5.500" />)
+export const SunIcon = (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <circle cx="12" cy="12" r="5" fill="currentColor" />
+    <path
+      d="M12 1.500v2.500M12 20v2.500M1.500 12H4M20 12h2.500M4.600 4.600l1.700 1.700M17.700 17.700l1.700 1.700M4.600 19.400l1.700-1.700M17.700 6.300l1.700-1.700"
+      stroke="currentColor"
+      strokeWidth="2.600"
+      strokeLinecap="round"
+    />
+  </svg>
+)
 export const ModeIcon = solid(
   <>
     <circle cx="7" cy="7" r="5" />

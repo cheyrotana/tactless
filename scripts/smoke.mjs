@@ -1,11 +1,38 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-const PORT = 9333
+const PARTS = ['controls', 'desktop']
+const part = process.env.SMOKE_PART
 const shots = process.argv[2]
+if (!part) {
+  const codes = await Promise.all(
+    PARTS.map(
+      (name) =>
+        new Promise((done) =>
+          spawn(process.execPath, [...process.execArgv, ...process.argv.slice(1)], {
+            stdio: 'inherit',
+            env: { ...process.env, SMOKE_PART: name }
+          }).on('exit', done)
+        )
+    )
+  )
+  process.exit(codes.some(Boolean) ? 1 : 0)
+}
+
+const PORT = 9333 + PARTS.indexOf(part)
+const started = Date.now()
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 const electron = createRequire(import.meta.url)('electron')
 const sandbox = mkdtempSync(join(tmpdir(), 'tactless-files-'))
@@ -23,6 +50,15 @@ for (const name of ['HRM/api', 'HRM/mobile', 'tidy']) {
   put(`Code/${name}/a.txt`, 0)
   execFileSync('git', ['init', '-q', '-b', 'dev', join(sandbox, 'Code', name)])
 }
+const git = (repo, ...args) =>
+  execFileSync('git', ['-C', join(sandbox, 'Code', repo), ...args], { encoding: 'utf8' })
+git('tidy', 'add', '.')
+git('tidy', '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'first')
+const pushed = git('tidy', 'rev-parse', 'HEAD').trim()
+git('tidy', 'update-ref', 'refs/remotes/origin/dev', pushed)
+const trainer = join(sandbox, `tactless-${part}.exe`)
+copyFileSync(process.execPath, trainer)
+const training = spawn(trainer, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' })
 const board = join(sandbox, 'clipboard.txt')
 writeFileSync(board, '')
 put('Documents/project/package.json', 0)
@@ -42,7 +78,7 @@ const child = spawn(
 )
 
 const limit = setTimeout(() => {
-  console.error('FAIL took longer than a minute')
+  console.error('FAIL', part, 'took longer than a minute')
   child.kill()
   process.exit(1)
 }, 60_000)
@@ -118,16 +154,24 @@ async function attach(target) {
 let failed = 0
 function check(name, ok, detail = '') {
   if (!ok) failed++
-  console.log(ok ? 'ok  ' : 'FAIL', name, ok ? '' : JSON.stringify(detail))
+  const at = `${((Date.now() - started) / 1000).toFixed(1)}s`.padStart(6)
+  console.log(ok ? 'ok  ' : 'FAIL', part, at, name, ok ? '' : JSON.stringify(detail))
 }
 
-try {
-  const panel = await connect('panel')
-  const island = await connect('island')
-  await wait(2500)
+async function controls(panel, island) {
   let state = await panel.state()
   check('volume is read from Windows', state.volume?.level >= 0, state.volume)
   check('system numbers are real', state.system.memory > 0 && state.system.disk > 0, state.system)
+  for (let i = 0; i < 80 && !state.system.network; i++) {
+    await wait(100)
+    state = await panel.state()
+  }
+  const { gpu, network, busiest, biggest } = state.system
+  check(
+    'network and the busiest programs are real',
+    network?.speed >= 0 && !!busiest?.name && biggest?.size > 1e6 && (gpu === null || gpu <= 100),
+    state.system
+  )
   await panel.shot('panel')
   await island.shot('island-quiet')
 
@@ -160,20 +204,146 @@ try {
   check('an arrow key moves the dial', (await panel.state()).timer.minutes === 16)
 
   await panel.press('Keep awake')
-  check('keep awake turns on', (await panel.state()).awake)
+  check('keep awake turns on', (await panel.state()).awake.on)
   await panel.press('System')
   check('system turns off', !(await panel.state()).system.on)
   await panel.shot('panel-changed')
   await panel.press('System')
   await panel.press('Keep awake')
+  await panel.run("document.querySelector('.awake .knob').focus()")
+  for (let i = 0; i < 3; i++) await panel.key('ArrowUp')
+  state = await panel.state()
+  check('the knob sets how long', !state.awake.on && state.awake.minutes === 60, state.awake)
+  await panel.press('Keep awake')
+  state = await panel.state()
+  check('and it counts down from there', state.awake.on && state.awake.left === 60, state.awake)
 
-  await panel.run("document.querySelectorAll('.pin:not(.left)').forEach((pin) => pin.click())")
+  await panel.press('Until an app closes')
+  const picker = await connect('picker')
+  const type = (text) =>
+    picker.run(`(() => {
+      const input = document.querySelector('input')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${text}')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })()`)
+  const ready = () =>
+    picker.run("document.visibilityState === 'visible' && !!document.querySelector('.found div')")
+  for (let i = 0; i < 60 && !(await ready()); i++) await wait(100)
+  await wait(400)
+  await picker.shot('picker-apps')
+  await type('tactless-contr')
+  await wait(150)
+  await picker.key('Enter')
+  await wait(300)
+  state = await panel.state()
+  check('it can wait for an app', state.awake.app === 'tactless-controls', state.awake)
+  await panel.shot('panel-awake')
+  await wait(1700)
+  check('and stays on while that runs', (await panel.state()).awake.on)
+  training.kill()
+  for (let i = 0; i < 40 && (await panel.state()).awake.on; i++) await wait(100)
+  check('then turns itself off', !(await panel.state()).awake.on)
+
+  for (const text of ['npm run dev', 'https://github.com/cheyrotana/tactless', 'git status']) {
+    writeFileSync(board, text)
+    await wait(350)
+  }
+  state = await panel.state()
+  check(
+    'what is copied is kept, newest first',
+    state.clips.list.map((clip) => clip.text.slice(0, 5)).join() === 'git s,https,npm r',
+    state.clips
+  )
+  const work = async () => Object.keys((await panel.state()).repos.work).length
+  for (let i = 0; i < 60 && (await work()) < 3; i++) await wait(100)
+  state = await panel.state()
+  check(
+    'repos are found, with what changed in them',
+    state.repos.list.length === 3 &&
+      Object.values(state.repos.work).every(({ branch }) => branch === 'dev') &&
+      state.repos.work[join(sandbox, 'Code', 'HRM', 'api')].changed === 1,
+    state.repos
+  )
+  await panel.run("document.querySelector('.knob').focus()")
+  await panel.key('ArrowDown')
+  check('the knob picks the next repo', (await panel.state()).repos.at === 1)
+  await wait(700)
+  await panel.shot('panel-more')
+
+  await panel.press('Search repos')
+  await wait(500)
+  await type('hrm mob')
+  await wait(150)
+  await picker.shot('picker-repos')
+  const way = (await panel.state()).repos.ways[1]
+  await picker.key('Tab')
+  await picker.key('Enter')
+  await wait(300)
+  const wrote = join(sandbox, 'opened.txt')
+  check(
+    'searching opens the right repo in the chosen app',
+    existsSync(wrote) &&
+      readFileSync(wrote, 'utf8') === `${way} ${join(sandbox, 'Code/HRM/mobile')}\n`,
+    existsSync(wrote) && readFileSync(wrote, 'utf8')
+  )
+  await panel.press('Unsaved work')
+  await wait(400)
+  await picker.shot('picker-work')
+  const rows = await picker.run(
+    "[...document.querySelectorAll('.found div')].map((r) => r.innerText)"
+  )
+  check(
+    'unsaved work lists only the repos that have some',
+    rows.length === 2 && rows.every((row) => row.includes('1 changed')),
+    rows
+  )
+  await picker.key('Escape')
+  await panel.press('Search the clipboard')
+  await wait(400)
+  await picker.shot('picker-clips')
+  await picker.key('ArrowDown')
+  await picker.key('ArrowDown')
+  await picker.key('Enter')
+  await wait(300)
+  check('an old copy can be copied again', readFileSync(board, 'utf8') === 'npm run dev')
+  writeFileSync(board, [film, filmCopy].map((file) => pathToFileURL(file)).join('\n'))
+  await wait(400)
+  const { list } = (await panel.state()).clips
+  check(
+    'copied files are kept too',
+    list[0].kind === 'files' && list[0].text === 'film.mp4, film (1).mp4',
+    list
+  )
+  await panel.shot('panel-files')
+  writeFileSync(board, 'something else')
+  await wait(350)
+  await panel.run("document.querySelectorAll('.paper button')[1].click()")
+  await wait(300)
+  check('and can be copied again', readFileSync(board, 'utf8').split('\n').length === 2)
+  await panel.press('Forget everything')
+  check('and all of it forgotten', (await panel.state()).clips.list.length === 0)
+}
+
+async function desktop(panel, island) {
+  await panel.press('Timer on the island')
+  await panel.run(
+    `document.querySelectorAll('[aria-label="Put on the desktop"]').forEach((pin) => pin.click())`
+  )
   const music = await connect('music')
   const timer = await connect('timer')
   await wait(900)
   await music.shot('widget-music')
   await timer.shot('widget-timer')
-  check('both widgets open', (await views()).join() === 'island,music,panel,timer', await views())
+  check(
+    'every block can be on the desktop',
+    (await views()).join() === 'awake,clips,island,mac,music,panel,repos,system,timer,volume',
+    await views()
+  )
+  for (const name of ['volume', 'system', 'repos', 'clips', 'awake', 'mac']) {
+    const widget = await connect(name)
+    await widget.shot(`widget-${name}`)
+    await widget.press('Take off the desktop')
+  }
   await timer.press('Take off the desktop')
   await wait(400)
   check('a widget can be taken off', !(await views()).includes('timer'), await views())
@@ -194,18 +364,23 @@ try {
   await click(await middleOf('#island'))
   check('a click opens it', await opened())
   await island.shot('island-open')
+  // It closes by itself when the real pointer is elsewhere, so this may need another try.
+  const reopen = async () => {
+    for (let i = 0; i < 4 && !(await opened()); i++) await click(await middleOf('#island'))
+  }
   await panel.press('Timer on the island')
   await wait(500)
-  await island.shot('island-no-timer')
+  await reopen()
   check(
     'and it can be taken off',
     (await island.run("document.querySelectorAll('.row').length")) === 1
   )
+  await island.shot('island-no-timer')
+  await reopen()
   await click([(await island.box('.row b')).x + 5, 30])
   check('a second click closes it', !(await opened()))
-  // It closes by itself when the real pointer is elsewhere, so this may need another try.
   for (let i = 0; i < 4 && (await panel.state()).island.shown; i++) {
-    if (!(await opened())) await click(await middleOf('#island'))
+    await reopen()
     await island.run(`document.querySelector('[aria-label="Hide the island"]')?.click()`)
     await wait(200)
   }
@@ -213,63 +388,6 @@ try {
   await panel.press('Island')
   await wait(400)
   check('and it comes back closed', (await panel.state()).island.shown && !(await opened()))
-
-  for (const text of ['npm run dev', 'https://github.com/cheyrotana/tactless', 'git status']) {
-    writeFileSync(board, text)
-    await wait(350)
-  }
-  state = await panel.state()
-  check(
-    'what is copied is kept, newest first',
-    state.clips.list.map((clip) => clip.text.slice(0, 5)).join() === 'git s,https,npm r',
-    state.clips
-  )
-  for (let i = 0; i < 40 && !(await panel.state()).repos.status; i++) await wait(100)
-  state = await panel.state()
-  check(
-    'repos are found, with what changed in them',
-    state.repos.list.length === 3 &&
-      state.repos.status?.branch === 'dev' &&
-      state.repos.status.changed === 1,
-    state.repos
-  )
-  await panel.run("document.querySelector('.knob').focus()")
-  await panel.key('ArrowDown')
-  check('the knob picks the next repo', (await panel.state()).repos.at === 1)
-  await wait(700)
-  await panel.shot('panel-more')
-
-  await panel.press('Search repos')
-  const picker = await connect('picker')
-  await wait(500)
-  await picker.run(`(() => {
-    const input = document.querySelector('input')
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'hrm mob')
-    input.dispatchEvent(new Event('input', { bubbles: true }))
-  })()`)
-  await wait(150)
-  await picker.shot('picker-repos')
-  const way = (await panel.state()).repos.ways[1]
-  await picker.key('Tab')
-  await picker.key('Enter')
-  await wait(300)
-  const wrote = join(sandbox, 'opened.txt')
-  check(
-    'searching opens the right repo in the chosen app',
-    existsSync(wrote) &&
-      readFileSync(wrote, 'utf8') === `${way} ${join(sandbox, 'Code/HRM/mobile')}\n`,
-    existsSync(wrote) && readFileSync(wrote, 'utf8')
-  )
-  await panel.press('Search the clipboard')
-  await wait(400)
-  await picker.shot('picker-clips')
-  await picker.key('ArrowDown')
-  await picker.key('ArrowDown')
-  await picker.key('Enter')
-  await wait(300)
-  check('an old copy can be copied again', readFileSync(board, 'utf8') === 'npm run dev')
-  await panel.press('Forget everything')
-  check('and all of it forgotten', (await panel.state()).clips.list.length === 0)
 
   const mode = async (name) => {
     await panel.run(
@@ -279,22 +397,25 @@ try {
     return panel.state()
   }
   const usual = (await panel.state()).volume
-  state = await mode('Study')
+  let state = await mode('Study')
   check(
     'Study sets the volume, the timer and keep awake',
-    state.volume.level === 30 && state.awake && state.timer.running && state.timer.minutes === 25,
+    state.volume.level === 30 &&
+      state.awake.on &&
+      state.timer.running &&
+      state.timer.minutes === 25,
     [state.volume, state.awake, state.timer]
   )
   state = await mode('Class')
   check(
     'Class mutes and stops that timer',
-    state.volume.muted && state.awake && !state.timer.running
+    state.volume.muted && state.awake.on && !state.timer.running
   )
   await panel.shot('panel-class')
   state = await mode('Everyday')
   check(
     'Everyday puts it all back',
-    !state.awake && state.volume.level === usual.level && state.volume.muted === usual.muted,
+    !state.awake.on && state.volume.level === usual.level && state.volume.muted === usual.muted,
     [usual, state.volume]
   )
 
@@ -405,6 +526,13 @@ try {
   await wait(500)
   check('the bin brings Windows back', (await panel.state()).mac === 0)
   check('no Mac window is left', !/wall|menu|dock/.test((await views()).join()), await views())
+}
+
+try {
+  const panel = await connect('panel')
+  const island = await connect('island')
+  await wait(2500)
+  await (part === 'controls' ? controls : desktop)(panel, island)
 } catch (error) {
   failed++
   console.error(error)
@@ -412,10 +540,11 @@ try {
   clearTimeout(limit)
   const closed = new Promise((done) => child.once('exit', done))
   child.kill()
+  training.kill()
   await closed
   await wait(500)
   for (const folder of [sandbox, profile])
     rmSync(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 }
-console.log(failed ? `${failed} failed` : 'All passed')
+console.log(part, failed ? `${failed} failed` : 'all passed')
 process.exit(failed ? 1 : 0)

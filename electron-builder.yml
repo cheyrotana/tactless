@@ -8,6 +8,9 @@ files:
   - '!helper/*'
   - '!mockups/*'
   - '!*.md'
+  - '!.github/*'
+  - '!next/**'
+  - '!resources/*.old.exe'
   - '!electron.vite.config.ts'
   - '!{.prettierignore,.prettierrc.yaml,.gitattributes,.editorconfig,.eslintcache,eslint.config.mjs}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
@@ -17,4 +20,11 @@ win:
   executableName: tactless
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+publish:
+  provider: github
+  owner: cheyrotana
+  repo: tactless
 npmRebuild: false

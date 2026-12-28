@@ -1,5 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
+import type { App } from '../shared/types'
 import { sandbox } from './sandbox'
 import program from '../../resources/helper.exe?asset&asarUnpack'
 
@@ -16,17 +17,32 @@ export type HelperMessage =
       canPrev: boolean
     }
   | { t: 'volume'; none?: false; level: number; muted: boolean }
-  | { t: 'music' | 'volume'; none: true }
+  | {
+      t: 'system'
+      none?: false
+      gpu: number | null
+      network: number
+      busiest: { name: string; share: number }
+      biggest: { name: string; size: number }
+    }
+  | { t: 'music' | 'volume' | 'system'; none: true }
+  | { t: 'light'; level: number }
+  | { t: 'apps'; list: App[] }
+  | { t: 'ended'; name: string }
   | { t: 'full'; on: boolean }
-  | { t: 'copied'; secret: boolean }
+  | { t: 'copied'; secret: boolean; files: string[] }
   | { t: 'remembered' }
   | { t: 'places'; drives: string[]; apps: string[] }
 
 const RESTART_MS = 3000
 
+/** The helper reads its commands as plain ASCII, one on each line. */
+export const pack = (text: string): string => Buffer.from(text).toString('base64')
+
 export class Helper {
   private child: ChildProcessWithoutNullStreams | null = null
   private stopped = false
+  private standing = new Map<string, string>()
 
   constructor(private listener: (message: HelperMessage) => void) {
     this.start()
@@ -39,18 +55,27 @@ export class Helper {
     createInterface({ input: child.stdout }).on('line', (line) => this.listener(JSON.parse(line)))
     child.stderr.resume()
     child.stdin.on('error', () => {})
+    for (const [name, value] of this.standing) this.send(`${name} ${value}`)
     child.on('error', () => {})
     child.on('close', () => {
       this.child = null
       this.listener({ t: 'music', none: true })
       this.listener({ t: 'volume', none: true })
+      this.listener({ t: 'system', none: true })
       setTimeout(() => this.start(), RESTART_MS)
     })
   }
 
   send(command: string): void {
-    if (sandbox && !/^(pin|places|remember)/.test(command)) return
+    if (sandbox && !/^(pin|places|remember|apps|system|watch)/.test(command)) return
     this.child?.stdin.write(command + '\n')
+  }
+
+  /** A setting that a restarted helper has to be told again. */
+  set(name: 'system' | 'watch', value: string): void {
+    if (this.standing.get(name) === value) return
+    this.standing.set(name, value)
+    this.send(`${name} ${value}`)
   }
 
   stop(): void {

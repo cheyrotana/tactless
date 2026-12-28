@@ -132,10 +132,14 @@ nav button[aria-current] {
   letter-spacing: -0.03em;
   color: var(--on-main);
 }
+.side-keys {
+  margin: auto 16px 16px;
+  display: flex;
+  gap: 10px;
+}
 .island-key {
   width: 54px;
   height: 54px;
-  margin: auto 0 16px 16px;
   border-radius: 16px;
   display: grid;
   place-items: center;
@@ -149,6 +153,10 @@ nav button[aria-current] {
 .island-key[aria-pressed='true'] {
   background: var(--main);
   color: var(--on-main);
+}
+.island-key.new {
+  background: var(--color-sun);
+  color: #201813;
 }
 .island-key:active {
   transform: scale(0.9);
@@ -253,6 +261,11 @@ main {
 .repos,
 .red {
   --off: var(--off2);
+}
+.all {
+  position: absolute;
+  inset: 0;
+  width: 100%;
 }
 .m.on {
   --face: #fff;
@@ -414,6 +427,20 @@ main {
   right: auto;
   left: 14px;
 }
+.pin.second {
+  right: 60px;
+}
+.clipboard .pin {
+  right: 32px;
+  background: var(--c);
+}
+.m.clipboard:not(.on) .pin {
+  color: var(--face);
+}
+.volume .pin {
+  right: auto;
+  left: calc(50% + 6px);
+}
 .m:not(.on) .pin {
   color: var(--c);
 }
@@ -523,11 +550,10 @@ main {
 }
 .mute {
   position: absolute;
-  left: 50%;
-  bottom: 14px;
-  width: 52px;
-  height: 52px;
-  translate: -50%;
+  left: calc(50% - 46px);
+  bottom: 11px;
+  width: 44px;
+  height: 44px;
   border-radius: 16px;
   display: grid;
   place-items: center;
@@ -537,15 +563,33 @@ main {
   transform: scale(0.88);
 }
 .mute svg {
-  width: 34px;
+  width: 32px;
 }
 
-.awake {
-  display: grid;
-  place-items: center;
+.awake > b {
+  position: absolute;
+  left: 20px;
+  right: 108px;
+  bottom: 13px;
+  font-size: 27px;
+  line-height: 40px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.awake > b.long {
+  font-size: 19px;
+  letter-spacing: -0.01em;
 }
 .switch {
-  --size: min(64px, 34cqh);
+  --size: min(64px, 38cqh);
+  position: absolute;
+  left: 20px;
+  top: 13cqh;
   height: var(--size);
   aspect-ratio: 1.9;
   padding: 9px;
@@ -573,13 +617,13 @@ main {
 }
 .bars {
   position: absolute;
-  inset: 30cqh 20px 22px;
+  inset: 23cqh 20px 66px;
   display: grid;
-  gap: 5cqh;
+  gap: 3cqh;
 }
 .bars span {
   display: grid;
-  grid-template-columns: 44px 1fr 46px;
+  grid-template-columns: 44px 1fr 62px;
   align-items: center;
   gap: 10px;
 }
@@ -590,6 +634,27 @@ main {
 }
 .bars b:last-child {
   text-align: right;
+}
+.bars b.long {
+  font-size: 14px;
+}
+.most {
+  position: absolute;
+  left: 22px;
+  right: 62px;
+  bottom: 13px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.most span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.most b {
+  font-weight: 800;
 }
 .bars i {
   height: 100%;
@@ -605,19 +670,21 @@ main {
   transition: width 0.7s cubic-bezier(0.3, 1, 0.4, 1);
 }
 
-.red {
+.red .all {
   display: grid;
   place-items: center;
+}
+.red {
   background: repeating-linear-gradient(-45deg, #ffcf4d 0 24px, #201813 24px 48px);
 }
-.red span {
+.red .all span {
   position: relative;
   width: min(230px, 66cqw);
   height: min(112px, 50cqh);
   border-radius: 99px;
   background: #8e211a;
 }
-.red span::after {
+.red .all span::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -626,7 +693,7 @@ main {
   translate: 0 -14px;
   transition: translate 0.12s;
 }
-.red:active span::after {
+.red .all:active span::after {
   translate: 0 0;
 }
 
@@ -677,11 +744,12 @@ main {
   opacity: 0.65;
 }
 .knob {
+  --knob: 88px;
   position: absolute;
   right: 24px;
   top: calc(41cqh - 44px);
-  width: 88px;
-  height: 88px;
+  width: var(--knob);
+  height: var(--knob);
   border-radius: 50%;
   background: currentColor;
   cursor: pointer;
@@ -690,12 +758,17 @@ main {
 .knob::after {
   content: '';
   position: absolute;
-  left: 38px;
-  top: 10px;
-  width: 12px;
-  height: 28px;
+  left: 43%;
+  top: 11%;
+  width: 14%;
+  height: 32%;
   border-radius: 6px;
   background: var(--face);
+}
+.awake .knob {
+  --knob: min(76px, 44cqh);
+  right: 20px;
+  top: 10cqh;
 }
 .repos p {
   position: absolute;
@@ -734,19 +807,40 @@ main {
   width: 26px;
   color: var(--face);
 }
-.clipboard .ways {
+.top-ways sup {
+  position: absolute;
+  right: -7px;
+  top: -7px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--face);
+  color: #201813;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 800;
+  text-align: center;
+}
+.top-ways button {
+  position: relative;
+}
+.clipboard .ways,
+.top-ways {
   left: auto;
   right: 20px;
   top: 20px;
   bottom: auto;
   gap: 8px;
 }
-.clipboard .ways button {
+.clipboard .ways button,
+.top-ways button {
   width: 42px;
   height: 42px;
   border-radius: 13px;
 }
-.clipboard .ways svg {
+.clipboard .ways svg,
+.top-ways svg {
   width: 21px;
 }
 .paper {
@@ -801,6 +895,11 @@ main {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.paper svg,
+.found svg {
+  flex-shrink: 0;
+  height: 26px;
 }
 .paper img,
 .found img {
@@ -857,11 +956,15 @@ main {
   overflow: hidden;
   background: var(--bg);
 }
-.for-repos {
+.for-repos,
+.for-work {
   --c: var(--color-green);
 }
 .for-clips {
   --c: var(--color-sun);
+}
+.for-apps {
+  --c: var(--color-purple);
 }
 .picker label {
   height: 84px;
@@ -920,30 +1023,41 @@ main {
   cursor: pointer;
 }
 .found small {
-  margin-left: auto;
-  flex-shrink: 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 15px;
   font-weight: 600;
   color: var(--muted);
+}
+.found i {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 16px;
+  font-style: normal;
+  color: var(--c);
 }
 .found div[aria-selected='true'] {
   background: var(--off);
 }
 
-[data-view='music'] .m,
-[data-view='timer'] .m {
+.widget {
+  height: 100%;
+}
+.widget .m {
   height: 100%;
   border-radius: 26px;
   cursor: grab;
 }
-[data-view='music'] .pin,
-[data-view='timer'] .pin {
+.widget .pin {
   opacity: 0;
 }
-[data-view='music'] .pin:hover,
-[data-view='timer'] .pin:hover,
-[data-view] .m:hover .pin {
+.widget .m:hover .pin {
   opacity: 1;
+}
+.widget .slider {
+  inset: 0 22px 74px;
 }
 
 .holder {
@@ -1074,6 +1188,20 @@ main {
   overflow: hidden;
   text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
+}
+.row s {
+  flex: 1;
+  height: 22px;
+  border-radius: 11px;
+  overflow: hidden;
+  background: #2b2420;
+}
+.row s span {
+  display: block;
+  height: 100%;
+  border-radius: 11px;
+  background: var(--c);
+  transition: width 0.25s var(--spring);
 }
 .small .row b,
 .small .row i {

@@ -14,6 +14,7 @@ if (process.platform === 'win32' && !fresh) {
     join(net, 'System.Runtime.dll'),
     join(net, 'System.Runtime.InteropServices.WindowsRuntime.dll'),
     join(net, 'System.Runtime.WindowsRuntime.dll'),
+    join(net, 'System.Management.dll'),
     ...['Foundation', 'Media', 'Storage'].map((name) => join(metadata, `Windows.${name}.winmd`))
   ]
   // Windows can't overwrite a program that is running, but it can rename it.

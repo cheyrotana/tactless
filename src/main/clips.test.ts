@@ -30,6 +30,16 @@ test('keeps a limited number, and fewer pictures', () => {
   expect(clips.list).toEqual([])
 })
 
+test('files are one entry, found by any of their names', () => {
+  const clips = new Clips()
+  const files = ['C:\\Work\\report.pdf', 'C:\\Work\\photo.png']
+  clips.add({ files })
+  expect(clips.add({ files: [...files] })).toBe(false)
+  expect(clips.list).toEqual([{ id: 1, kind: 'files', text: 'report.pdf, photo.png' }])
+  expect(matches('photo', clips.list[0].text)).toBe(true)
+  expect(clips.get(1)).toEqual({ files })
+})
+
 test('search takes words in any order', () => {
   expect(matches('hrm mob', 'HRM mobile')).toBe(true)
   expect(matches('mob hrm', 'HRM mobile')).toBe(true)

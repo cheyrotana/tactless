@@ -1,12 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { matches } from '../../shared/match'
-import type { Action, State } from '../../shared/types'
+import type { Action, Picking, State } from '../../shared/types'
+import { unsaved } from '../../shared/unsaved'
 import { ClipFace } from './Clipboard'
 import { act } from './hooks'
 import { SearchIcon } from './icons'
 import { WAY_FACES } from './ways'
 
 const MOST = 60
+const LABELS: Record<Picking, string> = {
+  repos: 'Search repos',
+  work: 'Search unsaved work',
+  clips: 'Search the clipboard',
+  apps: 'Search apps'
+}
+
+type Row = { key: string; press: Action; face: React.ReactNode }
 
 export default function Picker({ state }: { state: State }): React.JSX.Element {
   return <List key={state.picker.turn} state={state} />
@@ -14,34 +23,52 @@ export default function Picker({ state }: { state: State }): React.JSX.Element {
 
 function List({ state }: { state: State }): React.JSX.Element {
   const { repos, clips, picker } = state
-  const forRepos = picker.what === 'repos'
+  const forRepos = picker.what === 'repos' || picker.what === 'work'
   const [query, setQuery] = useState('')
   const [at, setAt] = useState(0)
   const [way, setWay] = useState(repos.way)
   const chosen = useRef<HTMLDivElement>(null)
 
-  const rows: { key: string; press: Action; face: React.ReactNode }[] = forRepos
-    ? repos.list
-        .filter(({ group, name }) => matches(query, `${group} ${name}`))
-        .slice(0, MOST)
-        .map(({ path, name, group }) => ({
-          key: path,
-          press: { do: 'open-repo', path, way: way! },
-          face: (
-            <>
-              <span>{name}</span>
-              <small>{group}</small>
-            </>
-          )
-        }))
-    : clips.list
-        .filter(({ text }) => matches(query, text))
-        .slice(0, MOST)
-        .map((clip) => ({
-          key: String(clip.id),
-          press: { do: 'copy', id: clip.id },
-          face: <ClipFace clip={clip} />
-        }))
+  const findRepos = (): Row[] =>
+    repos.list
+      .filter(({ path }) => picker.what === 'repos' || unsaved(repos.work[path]))
+      .filter(({ group, name }) => matches(query, `${group} ${name}`))
+      .slice(0, MOST)
+      .map(({ path, name, group }) => ({
+        key: path,
+        press: { do: 'open-repo', path, way: way! },
+        face: (
+          <>
+            <span>{name}</span>
+            <small>{group}</small>
+            <i>{unsaved(repos.work[path])}</i>
+          </>
+        )
+      }))
+  const findClips = (): Row[] =>
+    clips.list
+      .filter(({ text }) => matches(query, text))
+      .slice(0, MOST)
+      .map((clip) => ({
+        key: String(clip.id),
+        press: { do: 'copy', id: clip.id },
+        face: <ClipFace clip={clip} />
+      }))
+  const findApps = (): Row[] =>
+    state.apps
+      .filter(({ name, title }) => matches(query, `${name} ${title}`))
+      .slice(0, MOST)
+      .map(({ name, title }) => ({
+        key: name,
+        press: { do: 'awake-during', app: name },
+        face: (
+          <>
+            <span>{name}</span>
+            <small>{title}</small>
+          </>
+        )
+      }))
+  const rows = forRepos ? findRepos() : picker.what === 'clips' ? findClips() : findApps()
   const index = Math.min(at, rows.length - 1)
 
   useEffect(() => {
@@ -63,13 +90,13 @@ function List({ state }: { state: State }): React.JSX.Element {
   }
 
   return (
-    <div className={`picker ${forRepos ? 'for-repos' : 'for-clips'}`} onKeyDown={key}>
+    <div className={`picker for-${picker.what}`} onKeyDown={key}>
       <label>
         {SearchIcon}
         <input
           autoFocus
           value={query}
-          aria-label={forRepos ? 'Search repos' : 'Search the clipboard'}
+          aria-label={LABELS[picker.what]}
           role="combobox"
           aria-expanded
           aria-controls="found"

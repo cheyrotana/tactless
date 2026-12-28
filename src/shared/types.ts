@@ -10,8 +10,40 @@ export type Music = {
 
 export type Volume = { level: number; muted: boolean }
 export type Timer = { minutes: number; left: number; running: boolean }
-export type System = { on: boolean; cpu: number; memory: number; disk: number }
-export type Pinnable = 'music' | 'timer'
+export type System = {
+  on: boolean
+  cpu: number
+  memory: number
+  disk: number
+  gpu: number | null
+  /** `share` is of the fastest it has been since Tactless started. */
+  network: { speed: number; share: number } | null
+  busiest: { name: string; share: number } | null
+  biggest: { name: string; size: number } | null
+}
+
+/** Minutes to stay awake. 0 is no limit. */
+export const SPANS = [0, 15, 30, 60, 120, 240, 480]
+export type Awake = {
+  on: boolean
+  minutes: number
+  left: number | null
+  /** It stays awake until this program has closed. */
+  app: string | null
+}
+export type App = { name: string; title: string }
+
+export const PINNABLE = [
+  'music',
+  'timer',
+  'volume',
+  'system',
+  'repos',
+  'clips',
+  'awake',
+  'mac'
+] as const
+export type Pinnable = (typeof PINNABLE)[number]
 
 /** 0 is Windows, 1 turns the panel into a Mac window, 2 covers the whole screen. */
 export type Mac = 0 | 1 | 2
@@ -47,15 +79,17 @@ export type Repos = {
   /** What this PC has to open a repo with, and what was used last. */
   ways: Way[]
   way: Way | undefined
-  status: RepoStatus | null
+  /** By path, for the repos that have been looked at. */
+  work: Record<string, RepoStatus>
 }
 
-export type Clip = { id: number; image: boolean; text: string }
+export type Clip = { id: number; kind: 'text' | 'image' | 'files'; text: string }
 
 export const MODES = ['Everyday', 'Study', 'Class', 'Away', 'Sleep'] as const
 export type Mode = (typeof MODES)[number]
 
-export type Picking = 'repos' | 'clips'
+export type Picking = 'repos' | 'work' | 'clips' | 'apps'
+export type Keyed = 'repos' | 'clips'
 
 /** Where the island is inside its own, larger window. */
 export type IslandPlace = { at: number; glued: boolean; low: boolean }
@@ -67,30 +101,45 @@ export type State = {
   /** `turn` changes every time the picker opens. */
   picker: { what: Picking; turn: number }
   /** The shortcuts that no other program had taken. */
-  keys: Record<Picking, boolean>
+  keys: Record<Keyed, boolean>
   clean: Clean
   island: IslandPlace & { shown: boolean; timer: boolean }
   music: Music | null
   volume: Volume | null
   timer: Timer
-  awake: boolean
+  awake: Awake
+  apps: App[]
   system: System
   mac: Mac
+  /** A newer version that is downloaded and waiting. */
+  update: string | null
   widgets: Record<Pinnable, boolean>
 }
 
 export type Tool =
-  'music' | 'volume' | 'timer' | 'awake' | 'system' | 'clean' | 'clips' | 'repos' | 'mode' | 'mac'
+  | 'music'
+  | 'volume'
+  | 'light'
+  | 'timer'
+  | 'awake'
+  | 'system'
+  | 'clean'
+  | 'clips'
+  | 'repos'
+  | 'mode'
+  | 'mac'
 
-export type Note = { tool: Tool; title: string; value: string; chime?: boolean }
+export type Note = { tool: Tool; title: string; value: string; chime?: boolean; level?: number }
 
 export type Action =
   | { do: 'music'; what: 'toggle' | 'next' | 'prev' }
-  | { do: 'volume'; level: number }
+  | { do: 'volume'; level: number; muted?: boolean }
   | { do: 'mute' }
   | { do: 'timer' }
   | { do: 'minutes'; minutes: number }
   | { do: 'awake' }
+  | { do: 'awake-for'; minutes: number }
+  | { do: 'awake-during'; app: string }
   | { do: 'system' }
   | { do: 'mac'; to: Mac }
   | { do: 'pin'; tool: Pinnable }
@@ -114,9 +163,10 @@ export type Action =
   | { do: 'pick'; what: Picking }
   | { do: 'close-picker' }
   | { do: 'mode'; mode: Mode }
+  | { do: 'update' }
   | { do: 'hit'; on: boolean }
 
-export type View = 'panel' | 'island' | 'music' | 'timer' | 'picker' | 'wall' | 'menu' | 'dock'
+export type View = 'panel' | 'island' | 'picker' | 'wall' | 'menu' | 'dock' | Pinnable
 
 export type Api = {
   state: () => Promise<State>

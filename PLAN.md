@@ -2,11 +2,12 @@
 
 ## Status
 
-Version 1 works: the panel, the island, music and timer with desktop widgets, volume, keep awake, system and Mac mode. From version 2, Clean works too. The island can be hidden and dragged, and so can the widgets. Also done: Repos, Clipboard history and Modes. Next: Ports, on a laptop.
+Version 1 works: the panel, the island, music and timer with desktop widgets, volume, keep awake, system and Mac mode. From version 2, Clean works too, and every block can sit on the desktop. The island can be hidden and dragged, and so can the widgets. Also done: Repos with unsaved work, Clipboard history with files, and Modes. It has an installer and updates itself. Next: Ports, on a laptop.
 
 - `npm run dev` starts it, `npm run smoke` presses every control in the real app.
-- `helper/Helper.cs` is the Windows helper (music, volume, full-screen apps, pinning widgets to the desktop). The compiler that comes with Windows builds it, so nothing extra is installed.
-- Not tried yet: the installer (`npm run build:win`), a laptop, and more than one monitor.
+- `helper/Helper.cs` is the Windows helper (music, volume, brightness, graphics, network, copied files, full-screen apps, pinning widgets to the desktop). The compiler that comes with Windows builds it, so nothing extra is installed.
+- `npm run build:win` makes the installer. To release, raise the version in `package.json` and push a tag such as `v0.2.0`: GitHub builds it, installs it, opens it and prepares a draft release. The apps people have update themselves once that draft is published.
+- Not tried yet: more than one monitor.
 
 ## Versions
 
@@ -25,8 +26,10 @@ Version 1 works: the panel, the island, music and timer with desktop widgets, vo
 - **Ports:** shows device names, USB speed, monitor details, charging speed and battery health. Windows usually can't tell which side a port is on or the charger's full wattage, so the user places the ports once by plugging something into each.
 
 - **Clipboard:** kept in memory only and gone when Tactless quits, because what people copy is often private. Copies that a password manager marks as secret are skipped.
-- **Repos:** found by looking five folders deep on every fixed drive, at most once an hour. Only found repos can be opened.
+- **Repos:** found by looking five folders deep on every fixed drive, at most once an hour. Only found repos can be opened. Unsaved work means changed files, or commits on the current branch that are on no remote. Other branches are not counted, because one that was squashed and merged would show up forever. A repo without a remote has nothing to push.
 - **Modes:** Everyday puts the volume back to what it was before the first mode. Changing the volume or keep awake by hand leaves the mode.
+- **Keep awake:** the knob sets how long, up to 8 hours or without a limit. It can also wait for a program to close. That goes by name, so with two of them open it waits for both.
+- **Volume keys:** while the island is on screen, Tactless answers them itself, because that is what keeps the Windows popup away. The brightness keys go straight to the screen, so there Windows still shows its own popup as well.
 - **Shortcuts:** Ctrl+Alt+V searches the clipboard and pastes into the window that was in front. Ctrl+Alt+R searches repos.
 
 ## Mac mode

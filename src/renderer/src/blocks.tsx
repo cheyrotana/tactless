@@ -1,8 +1,10 @@
 import { useRef, useState } from 'react'
-import { clock } from '../../shared/clock'
-import type { Pinnable, State } from '../../shared/types'
+import { bytes, speed } from '../../shared/bytes'
+import { clock, span } from '../../shared/clock'
+import { SPANS, type Pinnable, type State } from '../../shared/types'
 import { act } from './hooks'
 import {
+  AppIcon,
   DesktopIcon,
   IslandIcon,
   MutedIcon,
@@ -12,19 +14,12 @@ import {
   PrevIcon,
   SpeakerIcon
 } from './icons'
+import { STEPS } from './steps'
 
 type BlockProps = { state: State }
 
-const STEPS: Record<string, number> = {
-  ArrowUp: 1,
-  ArrowRight: 1,
-  ArrowDown: -1,
-  ArrowLeft: -1,
-  PageUp: 5,
-  PageDown: -5
-}
-
-function Pin({ tool, on }: { tool: Pinnable; on: boolean }): React.JSX.Element {
+export function Pin({ tool, state }: { tool: Pinnable; state: State }): React.JSX.Element {
+  const on = state.widgets[tool]
   const label = on ? 'Take off the desktop' : 'Put on the desktop'
   return (
     <button
@@ -85,7 +80,7 @@ export function Music({ state }: BlockProps): React.JSX.Element {
           {NextIcon}
         </button>
       </div>
-      <Pin tool="music" on={state.widgets.music} />
+      <Pin tool="music" state={state} />
     </section>
   )
 }
@@ -161,7 +156,7 @@ export function Timer({ state }: BlockProps): React.JSX.Element {
       >
         {IslandIcon}
       </button>
-      <Pin tool="timer" on={state.widgets.timer} />
+      <Pin tool="timer" state={state} />
     </section>
   )
 }
@@ -181,7 +176,7 @@ export function Volume({ state }: BlockProps): React.JSX.Element {
   }
 
   return (
-    <section className={`m volume ${on ? 'on' : ''}`} aria-label="Volume">
+    <section data-drag className={`m volume ${on ? 'on' : ''}`} aria-label="Volume">
       <div
         className={`slider ${held === null ? '' : 'held'}`}
         role="slider"
@@ -219,67 +214,126 @@ export function Volume({ state }: BlockProps): React.JSX.Element {
       >
         {volume.muted ? MutedIcon : SpeakerIcon}
       </button>
+      <Pin tool="volume" state={state} />
     </section>
   )
 }
 
+const KNOB_TURN = 45
+
 export function Awake({ state }: BlockProps): React.JSX.Element {
+  const { on, minutes, left, app } = state.awake
+  const at = SPANS.indexOf(minutes)
+  const turn = (by: number): void =>
+    act({ do: 'awake-for', minutes: SPANS[(at + by + SPANS.length) % SPANS.length] })
   return (
-    <button
-      type="button"
-      className={`m awake ${state.awake ? 'on' : ''}`}
-      aria-label="Keep awake"
-      title="Keep awake"
-      aria-pressed={state.awake}
-      onClick={() => act({ do: 'awake' })}
-    >
-      <span className="switch" />
-    </button>
+    <section className={`m awake ${on ? 'on' : ''}`} aria-label="Keep awake">
+      <button
+        type="button"
+        data-drag
+        className="all"
+        aria-label="Keep awake"
+        title="Keep awake"
+        aria-pressed={on}
+        onClick={() => act({ do: 'awake' })}
+      >
+        <span className="switch" />
+      </button>
+      <div
+        className="knob"
+        role="slider"
+        tabIndex={0}
+        aria-label="How long"
+        title="How long"
+        aria-valuemin={0}
+        aria-valuemax={SPANS.length - 1}
+        aria-valuenow={at}
+        aria-valuetext={minutes ? span(minutes) : 'No limit'}
+        style={{ rotate: `${at * KNOB_TURN - 135}deg` }}
+        onClick={() => turn(1)}
+        onWheel={(event) => turn(-Math.sign(event.deltaY))}
+        onKeyDown={(event) => {
+          const step = STEPS[event.key]
+          if (!step) return
+          event.preventDefault()
+          turn(Math.sign(step))
+        }}
+      />
+      <b className={app ? 'long' : ''}>{app ?? span(left ?? minutes)}</b>
+      <button
+        type="button"
+        className="pin second"
+        aria-label="Until an app closes"
+        title="Until an app closes"
+        aria-pressed={!!app}
+        onClick={() => act({ do: 'pick', what: 'apps' })}
+      >
+        {AppIcon}
+      </button>
+      <Pin tool="awake" state={state} />
+    </section>
   )
 }
 
 export function System({ state }: BlockProps): React.JSX.Element {
-  const { on, cpu, memory, disk } = state.system
-  const bars = [
-    ['CPU', cpu],
-    ['RAM', memory],
-    ['Disk', disk]
-  ] as const
+  const { on, cpu, memory, disk, gpu, network, busiest, biggest } = state.system
+  const bars: [string, number, string][] = [['CPU', cpu, `${cpu}%`]]
+  if (gpu !== null) bars.push(['GPU', gpu, `${gpu}%`])
+  bars.push(['RAM', memory, `${memory}%`], ['Disk', disk, `${disk}%`])
+  if (network) bars.push(['Net', network.share, speed(network.speed)])
   return (
-    <button
-      type="button"
-      className={`m system ${on ? 'on' : ''}`}
-      aria-label="System"
-      title="System"
-      aria-pressed={on}
-      onClick={() => act({ do: 'system' })}
-    >
-      <h2>System</h2>
-      <span className="bars">
-        {bars.map(([name, share]) => (
-          <span key={name}>
-            <b>{name}</b>
-            <i>
-              <u style={{ width: on ? `${share}%` : 0 }} />
-            </i>
-            <b>{on ? `${share}%` : ''}</b>
+    <section className={`m system ${on ? 'on' : ''}`} aria-label="System">
+      <button
+        type="button"
+        data-drag
+        className="all"
+        aria-label="System"
+        title="System"
+        aria-pressed={on}
+        onClick={() => act({ do: 'system' })}
+      >
+        <h2>System</h2>
+        <span className="bars">
+          {bars.map(([name, share, text]) => (
+            <span key={name}>
+              <b>{name}</b>
+              <i>
+                <u style={{ width: on ? `${share}%` : 0 }} />
+              </i>
+              <b className={name === 'Net' ? 'long' : ''}>{on ? text : ''}</b>
+            </span>
+          ))}
+        </span>
+        {on && busiest && biggest && (
+          <span className="most">
+            <span>
+              <b>{busiest.name}</b> {busiest.share}%
+            </span>
+            <span>
+              <b>{biggest.name}</b> {bytes(biggest.size)}
+            </span>
           </span>
-        ))}
-      </span>
-    </button>
+        )}
+      </button>
+      <Pin tool="system" state={state} />
+    </section>
   )
 }
 
 export function RedButton({ state }: BlockProps): React.JSX.Element {
   return (
-    <button
-      type="button"
-      className="m red"
-      aria-label="Do not press"
-      title="Do not press"
-      onClick={() => act({ do: 'mac', to: state.mac === 0 ? 1 : state.mac === 1 ? 2 : 0 })}
-    >
-      <span />
-    </button>
+    <section className="m red" aria-label="Do not press">
+      <button
+        type="button"
+        data-drag
+        className="all"
+        aria-label="Do not press"
+        title="Do not press"
+        onClick={() => act({ do: 'mac', to: state.mac === 0 ? 1 : state.mac === 1 ? 2 : 0 })}
+      >
+        <span />
+      </button>
+      <Pin tool="mac" state={state} />
+    </section>
   )
 }

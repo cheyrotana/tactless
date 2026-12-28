@@ -164,6 +164,37 @@ export const AppIcon = solid(
   />
 )
 export const UnsavedIcon = line(<path d="M12 16V4M6 9l6-6 6 6M4 21h16" />)
+export const BoltIcon = solid(<path d="M13 1L4 14h6l-1 9 10-14h-7z" />)
+export const DriveIcon = solid(
+  <path
+    fillRule="evenodd"
+    d="M7 4h10a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4zm10 9a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"
+  />
+)
+export const MonitorIcon = solid(
+  <>
+    <rect x="2" y="3" width="20" height="14" rx="3" />
+    <rect x="7" y="19" width="10" height="3" rx="1.500" />
+  </>
+)
+export const HeadphonesIcon = (
+  <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M4 14a8 8 0 0 1 16 0" fill="none" stroke="currentColor" strokeWidth="3" />
+    <rect x="2" y="13" width="6" height="9" rx="3" />
+    <rect x="16" y="13" width="6" height="9" rx="3" />
+  </svg>
+)
+export const NetworkIcon = solid(
+  <>
+    <rect x="8" y="2" width="8" height="7" rx="2" />
+    <rect x="2" y="15" width="8" height="7" rx="2" />
+    <rect x="14" y="15" width="8" height="7" rx="2" />
+    <path d="M10.500 8h3v3H19v5h-3v-2H8v2H5v-5h5.500z" />
+  </>
+)
+export const PlugIcon = solid(
+  <path d="M7 2h3v5h4V2h3v5h2v5a7 7 0 0 1-5.500 6.800V22h-3v-3.200A7 7 0 0 1 5 12V7h2z" />
+)
 export const UpdateIcon = line(<path d="M20 12a8 8 0 1 1-2.500-5.800M20 2v5.500h-5.500" />)
 export const SunIcon = (
   <svg viewBox="0 0 24 24" aria-hidden="true">

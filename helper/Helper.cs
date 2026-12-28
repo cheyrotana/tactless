@@ -89,7 +89,8 @@ static class Helper
     static IntPtr before;
     const uint FILES = 15;
     const int MOST_FILES = 200;
-    static volatile bool measuring;
+    static volatile bool measuring, plugs;
+    static string lastPorts;
     static volatile string watched;
 
     [MTAThread]
@@ -160,6 +161,7 @@ static class Helper
             case "volume": Endpoint(v => v.SetMasterVolumeLevelScalar(int.Parse(part[1]) / 100f, IntPtr.Zero)); break;
             case "mute": Endpoint(v => v.SetMute(part[1] == "1", IntPtr.Zero)); break;
             case "places": Console.WriteLine("{\"t\":\"places\",\"drives\":[" + string.Join(",", Drives()) + "],\"apps\":[" + string.Join(",", Apps()) + "]}"); break;
+            case "ports": plugs = part[1] == "1"; break;
             case "system": measuring = part[1] == "1"; break;
             case "watch": watched = part.Length > 1 && part[1] != "" ? Decode(part[1]) : null; break;
             case "apps": Console.WriteLine("{\"t\":\"apps\",\"list\":[" + string.Join(",", Open()) + "]}"); break;
@@ -450,6 +452,7 @@ static class Helper
         while (true)
         {
             Thread.Sleep(1500);
+            if (plugs) Safely(() => Emit(ref lastPorts, Ports.Read()));
             var name = watched;
             if (!measuring) { times = null; engines = null; }
             if (!measuring && name == null) continue;
@@ -528,9 +531,9 @@ static class Helper
         Console.WriteLine(line);
     }
 
-    static string Json(bool value) { return value ? "true" : "false"; }
+    public static string Json(bool value) { return value ? "true" : "false"; }
 
-    static string Json(string value)
+    public static string Json(string value)
     {
         if (value == null) return "null";
         var text = new StringBuilder("\"");

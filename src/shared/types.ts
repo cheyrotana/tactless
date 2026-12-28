@@ -33,6 +33,31 @@ export type Awake = {
 }
 export type App = { name: string; title: string }
 
+export type Battery = {
+  plugged: boolean
+  charging: boolean
+  /** All in milliwatt hours. */
+  left: number
+  full: number
+  designed: number
+  /** Milliwatts in or out, or null when the battery does not say. */
+  rate: number | null
+  volts: number
+}
+export type Ports = {
+  battery: Battery | null
+  usb: {
+    id: string
+    c: boolean
+    device: { name: string; kind: string; speed: number; hub: boolean } | null
+  }[]
+  screens: { name: string; output: number; width: number; height: number; hertz: number }[]
+  audio: { plugged: boolean } | null
+  cable: { plugged: boolean; speed: number } | null
+}
+/** The ids of the ports on the left and on the right, from top to bottom. */
+export type PortSides = [string[], string[]]
+
 export const PINNABLE = [
   'music',
   'timer',
@@ -110,6 +135,8 @@ export type State = {
   awake: Awake
   apps: App[]
   system: System
+  ports: Ports | null
+  portSides: PortSides
   mac: Mac
   /** A newer version that is downloaded and waiting. */
   update: string | null
@@ -127,6 +154,7 @@ export type Tool =
   | 'clips'
   | 'repos'
   | 'mode'
+  | 'ports'
   | 'mac'
 
 export type Note = { tool: Tool; title: string; value: string; chime?: boolean; level?: number }
@@ -164,6 +192,7 @@ export type Action =
   | { do: 'close-picker' }
   | { do: 'mode'; mode: Mode }
   | { do: 'update' }
+  | { do: 'place-port'; id: string; side: 0 | 1; at: number }
   | { do: 'hit'; on: boolean }
 
 export type View = 'panel' | 'island' | 'picker' | 'wall' | 'menu' | 'dock' | Pinnable

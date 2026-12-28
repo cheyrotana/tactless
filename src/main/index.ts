@@ -15,6 +15,7 @@ import path from 'node:path'
 import trayIcon from '../../resources/tray.png?asset'
 import { bytes } from '../shared/bytes'
 import { clock, span } from '../shared/clock'
+import { changesIn, listPorts, movePort, sidesOf } from '../shared/ports'
 import {
   PINNABLE,
   type Action,
@@ -24,6 +25,8 @@ import {
   type Note,
   type Picking,
   type Pinnable,
+  type Ports,
+  type PortSides,
   type State
 } from '../shared/types'
 import { Awake } from './awake'
@@ -391,6 +394,19 @@ async function pick(what: Picking, byShortcut: boolean): Promise<void> {
   picker.once('ready-to-show', show)
 }
 
+function hearPorts(ports: Ports): void {
+  const before = state.ports
+  update({ ports })
+  if (!before) return
+  for (const { port, plugged } of changesIn(before, ports)) {
+    const { battery } = ports
+    if (port.kind === 'power' && battery) {
+      const level = Math.min(100, Math.round((battery.left / battery.full) * 100))
+      note('ports', plugged ? 'Charging' : 'On battery', `${level}%`, { level })
+    } else note('ports', port.name, plugged ? port.fact : 'Unplugged')
+  }
+}
+
 function hear(message: HelperMessage): void {
   if (message.t === 'full') {
     fullscreen = message.on && state.mac !== 2
@@ -406,6 +422,9 @@ function hear(message: HelperMessage): void {
     const volume = message.none ? null : { level: message.level, muted: message.muted }
     if (settling && volume) volumeHeard = volume
     else hearVolume(volume)
+  } else if (message.t === 'ports') {
+    const { battery, usb, screens, audio, cable } = message
+    hearPorts({ battery, usb, screens, audio, cable })
   } else if (message.t === 'light') {
     const { level } = message
     if (light !== null && light !== level) note('light', 'Brightness', `${level}%`, { level })
@@ -562,6 +581,15 @@ function act(action: Action, sender: BrowserWindow | null): void {
       if (action.what === 'show') return panel?.isFocused() ? panel.hide() : showPanel()
       if (action.what === 'hide') return panel?.hide()
       return panel?.minimize()
+    case 'place-port': {
+      if (!state.ports) return
+      const now = sidesOf(listPorts(state.ports), saved.ports)
+      const ids = now.map((side) => side.map(({ id }) => id)) as PortSides
+      if (!ids.flat().includes(action.id)) return
+      saved.ports = movePort(ids, action.id, action.side, action.at)
+      save(saved)
+      return update({ portSides: saved.ports })
+    }
     case 'update':
       return state.update ? installUpdate() : undefined
     case 'hit':
@@ -646,6 +674,8 @@ function start(): void {
       busiest: null,
       biggest: null
     },
+    ports: null,
+    portSides: saved.ports,
     mac: 0,
     update: null,
     widgets: { ...saved.widgets },
@@ -669,6 +699,7 @@ function start(): void {
 
   helper = new Helper(hear)
   helper.set('system', saved.system ? '1' : '0')
+  helper.set('ports', '1')
   showIsland()
   showPanel()
   for (const tool of PINNABLE) if (saved.widgets[tool]) showWidget(tool)

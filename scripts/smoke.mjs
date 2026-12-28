@@ -455,6 +455,23 @@ async function desktop(panel, island) {
     for (let i = 0; i < 60 && (await panel.state()).clean.phase !== wanted; i++) await wait(100)
     return (await panel.state()).clean
   }
+  await page('Ports')
+  for (let i = 0; i < 60 && !(await panel.state()).ports; i++) await wait(100)
+  await wait(900)
+  await panel.shot('ports')
+  const plugs = () =>
+    panel.run("[...document.querySelectorAll('.column')].map((c) => c.children.length)")
+  const spots = await plugs()
+  const { ports } = await panel.state()
+  check(
+    'the ports of this PC are shown',
+    spots[0] + spots[1] >= ports.usb.length + 1 && spots[0] - spots[1] <= 1,
+    [spots, ports]
+  )
+  await panel.run("document.querySelector('.port').focus()")
+  await panel.key('ArrowRight')
+  const moved = await plugs()
+  check('a port can move to the other side', moved[1] === spots[1] + 1, [spots, moved])
   await page('Clean')
   await wait(500)
   await panel.shot('clean-start')

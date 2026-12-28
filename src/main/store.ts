@@ -1,7 +1,7 @@
 import { app } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { PINNABLE, type Pinnable, type Repo, type Way } from '../shared/types'
+import { PINNABLE, type Pinnable, type PortSides, type Repo, type Way } from '../shared/types'
 
 export type Saved = {
   minutes: number
@@ -16,6 +16,7 @@ export type Saved = {
   repos: Repo[]
   reposAt: number
   way?: Way
+  ports: PortSides
   places: Partial<Record<Pinnable, [number, number]>>
 }
 
@@ -29,6 +30,7 @@ const DEFAULTS: Saved = {
   clips: true,
   repos: [],
   reposAt: 0,
+  ports: [[], []],
   places: {}
 }
 

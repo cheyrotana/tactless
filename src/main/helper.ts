@@ -1,6 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createInterface } from 'node:readline'
-import type { App } from '../shared/types'
+import type { App, Ports } from '../shared/types'
 import { sandbox } from './sandbox'
 import program from '../../resources/helper.exe?asset&asarUnpack'
 
@@ -27,6 +27,7 @@ export type HelperMessage =
     }
   | { t: 'music' | 'volume' | 'system'; none: true }
   | { t: 'light'; level: number }
+  | ({ t: 'ports' } & Ports)
   | { t: 'apps'; list: App[] }
   | { t: 'ended'; name: string }
   | { t: 'full'; on: boolean }
@@ -67,12 +68,12 @@ export class Helper {
   }
 
   send(command: string): void {
-    if (sandbox && !/^(pin|places|remember|apps|system|watch)/.test(command)) return
+    if (sandbox && !/^(pin|places|remember|apps|system|watch|ports)/.test(command)) return
     this.child?.stdin.write(command + '\n')
   }
 
   /** A setting that a restarted helper has to be told again. */
-  set(name: 'system' | 'watch', value: string): void {
+  set(name: 'system' | 'watch' | 'ports', value: string): void {
     if (this.standing.get(name) === value) return
     this.standing.set(name, value)
     this.send(`${name} ${value}`)

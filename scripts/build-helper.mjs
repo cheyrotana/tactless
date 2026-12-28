@@ -2,9 +2,11 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-const source = resolve('helper/Helper.cs')
+const sources = ['helper/Helper.cs', 'helper/Ports.cs'].map((file) => resolve(file))
 const output = resolve('resources/helper.exe')
-const fresh = existsSync(output) && statSync(output).mtimeMs > statSync(source).mtimeMs
+const fresh =
+  existsSync(output) &&
+  sources.every((source) => statSync(output).mtimeMs > statSync(source).mtimeMs)
 
 if (process.platform === 'win32' && !fresh) {
   const windows = process.env.SystemRoot
@@ -35,7 +37,7 @@ if (process.platform === 'win32' && !fresh) {
       '/optimize',
       `/out:${output}`,
       ...references.map((path) => `/r:${path}`),
-      source
+      ...sources
     ],
     { stdio: 'inherit' }
   )

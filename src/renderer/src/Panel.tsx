@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MODES, type Mode, type State } from '../../shared/types'
 import Clean from './Clean'
 import Clipboard from './Clipboard'
+import Ports from './Ports'
 import Repos from './Repos'
 import { Awake, Music, RedButton, System, Timer, Volume } from './blocks'
 import { act } from './hooks'
@@ -32,7 +33,7 @@ function Joke({ onClose }: { onClose: () => void }): React.JSX.Element {
   )
 }
 
-const PAGES = ['Panel', 'Clean'] as const
+const PAGES = ['Panel', 'Ports', 'Clean'] as const
 const ROW = 42
 const MODE_COLORS: Record<Mode, string> = {
   Everyday: 'mint',
@@ -164,6 +165,8 @@ export default function Panel({ state }: { state: State }): React.JSX.Element {
         </header>
         {page === 'Clean' ? (
           <Clean state={state} />
+        ) : page === 'Ports' ? (
+          <Ports state={state} />
         ) : (
           <main className={`board ${state.volume ? '' : 'no-volume'}`}>
             <Music state={state} />

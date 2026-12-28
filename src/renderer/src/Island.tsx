@@ -13,6 +13,7 @@ import {
   NextIcon,
   PauseIcon,
   PlayIcon,
+  PlugIcon,
   PrevIcon,
   RecordIcon,
   SpeakerIcon,
@@ -35,6 +36,7 @@ const FACES: Record<Tool, { color: string; icon: React.ReactNode }> = {
   clips: { color: 'var(--color-sun)', icon: ClipboardIcon },
   repos: { color: 'var(--color-green)', icon: CodeIcon },
   mode: { color: 'var(--color-mint)', icon: ModeIcon },
+  ports: { color: 'var(--color-green)', icon: PlugIcon },
   mac: { color: 'var(--color-red)', icon: null }
 }
 

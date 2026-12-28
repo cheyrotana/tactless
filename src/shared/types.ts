@@ -1,3 +1,4 @@
+import { HANDS, type Hand, type Heard, type Slot } from './hands'
 export type Music = {
   title: string
   artist: string
@@ -72,6 +73,28 @@ export type Desk = {
   port: { number: number; id: number; name: string } | null
   spaces: string[][]
 }
+export type Hands = {
+  on: Record<Hand, boolean>
+  touchpad: boolean
+  brightness: number | null
+  /** Which way the wheel points now: up, right, down or left. */
+  aim: number | null
+  slots: Record<Slot, string>
+  codes: [string, string][]
+}
+export type NextEvent = { title: string; at: number }
+export type Around = {
+  shelf: { path: string; name: string }[]
+  /** Something is being dragged over the island. */
+  dropping: boolean
+  /** The app that is using the microphone. */
+  mic: string | null
+  bluetooth: { name: string; level: number }[]
+  alerts: boolean
+  away: { on: boolean; seen: boolean; locked: boolean }
+  event: NextEvent | null
+  calendar: 'none' | 'ok' | 'failed'
+}
 export type Bedtime = { hour: number; minute: number; on: boolean }
 export type Power = {
   /** The battery level to warn at. */
@@ -109,7 +132,13 @@ export const PINNABLE = [
   'shot',
   'read',
   'socket',
-  'spaces'
+  'spaces',
+  ...HANDS,
+  'shelf',
+  'event',
+  'away',
+  'bluetooth',
+  'alerts'
 ] as const
 export type Pinnable = (typeof PINNABLE)[number]
 
@@ -117,7 +146,7 @@ export type Pinnable = (typeof PINNABLE)[number]
 export type Mac = 0 | 1 | 2
 
 export type Why =
-  'cache' | 'temp' | 'crash' | 'partial' | 'copy' | 'installed' | 'installer' | 'old'
+  'cache' | 'temp' | 'crash' | 'partial' | 'copy' | 'installed' | 'installer' | 'old' | 'project'
 
 export type Card = {
   path: string
@@ -156,7 +185,7 @@ export type Clip = { id: number; kind: 'text' | 'image' | 'files'; text: string 
 export const MODES = ['Everyday', 'Study', 'Class', 'Away', 'Sleep'] as const
 export type Mode = (typeof MODES)[number]
 
-export type Picking = 'repos' | 'work' | 'clips' | 'apps'
+export type Picking = 'repos' | 'work' | 'clips' | 'apps' | 'deeds'
 export type Keyed = 'repos' | 'clips' | 'focus' | Lens
 
 /** Where the island is inside its own, larger window. */
@@ -177,11 +206,14 @@ export type State = {
   timer: Timer
   awake: Awake
   apps: App[]
+  programs: string[]
   system: System
   ports: Ports | null
   portSides: PortSides
   power: Power
   desk: Desk
+  hands: Hands
+  around: Around
   mac: Mac
   /** A newer version that is downloaded and waiting. */
   update: string | null
@@ -209,6 +241,13 @@ export type Tool =
   | 'focus'
   | 'socket'
   | 'spaces'
+  | 'hands'
+  | 'shelf'
+  | 'event'
+  | 'away'
+  | 'bluetooth'
+  | 'alerts'
+  | 'mic'
   | Lens
   | 'mac'
 
@@ -259,6 +298,21 @@ export type Action =
   | { do: 'find'; port: number }
   | { do: 'end' }
   | { do: 'save-space' | 'open-space' | 'drop-space'; at: number }
+  | { do: 'hand'; tool: Hand }
+  | { do: 'choose-deed'; slot: Slot }
+  | { do: 'take-deed'; deed: string }
+  | { do: 'add-code'; code: string; text: string }
+  | { do: 'drop-code'; code: string }
+  | { do: 'heard'; what: Heard }
+  | { do: 'deaf' }
+  | { do: 'shelve'; paths: string[] }
+  | { do: 'drag-shelf' }
+  | { do: 'clear-shelf' }
+  | { do: 'calendar'; link: string | null }
+  | { do: 'away' }
+  | { do: 'look'; grey: string }
+  | { do: 'blind' }
+  | { do: 'alerts' }
   | { do: 'warn-at'; level: number }
   | { do: 'alarm' }
   | { do: 'off' }
@@ -270,13 +324,24 @@ export type Action =
   | { do: 'hit'; on: boolean }
 
 export type View =
-  'panel' | 'island' | 'picker' | 'wall' | 'menu' | 'dock' | 'lens' | 'shot-window' | Pinnable
+  | 'panel'
+  | 'island'
+  | 'picker'
+  | 'wall'
+  | 'menu'
+  | 'dock'
+  | 'lens'
+  | 'shot-window'
+  | 'wheel-window'
+  | Pinnable
 
 export type Api = {
   state: () => Promise<State>
   picture: (path: string) => Promise<string | null>
+  paths: (files: File[]) => string[]
   seen: () => Promise<Seen | null>
   act: (action: Action) => void
   onState: (listener: (state: State) => void) => () => void
+  onKey: (listener: (key: { down: boolean; big: boolean }) => void) => () => void
   onNote: (listener: (note: Note) => void) => () => void
 }

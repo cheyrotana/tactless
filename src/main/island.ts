@@ -1,7 +1,7 @@
 import type { Rectangle } from 'electron'
 import type { IslandPlace } from '../shared/types'
 
-export const ISLAND = { width: 460, height: 170 }
+export const ISLAND = { width: 460, height: 236 }
 const HALF = 19
 const SNAP = 24
 

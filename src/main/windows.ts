@@ -29,7 +29,20 @@ const WIDGETS: Record<Pinnable, [number, number, number, number]> = {
   socket: [224, 224, 504, 340],
   colour: [224, 224, 24, 584],
   shot: [224, 224, 264, 584],
-  read: [224, 224, 504, 584]
+  read: [224, 224, 504, 584],
+  pad: [280, 224, 24, 60],
+  shapes: [336, 224, 320, 60],
+  numpad: [224, 260, 672, 60],
+  wheel: [280, 260, 24, 300],
+  edge: [280, 200, 320, 300],
+  codes: [336, 260, 616, 340],
+  sounds: [200, 200, 24, 580],
+  ear: [280, 200, 240, 580],
+  shelf: [224, 200, 24, 60],
+  event: [300, 200, 264, 60],
+  away: [224, 200, 580, 60],
+  bluetooth: [280, 200, 24, 276],
+  alerts: [200, 200, 320, 276]
 }
 
 function open(view: View, options: BrowserWindowConstructorOptions): BrowserWindow {
@@ -102,6 +115,21 @@ export function openPicker(): BrowserWindow {
     skipTaskbar: true
   })
   window.setAlwaysOnTop(true, 'screen-saver')
+  return window
+}
+
+const WHEEL = 380
+
+export function openWheel({ x, y }: Electron.Point): BrowserWindow {
+  const window = openLayer('wheel-window', {
+    x: x - WHEEL / 2,
+    y: y - WHEEL / 2,
+    width: WHEEL,
+    height: WHEEL,
+    alwaysOnTop: true
+  })
+  window.setAlwaysOnTop(true, 'screen-saver')
+  window.setIgnoreMouseEvents(true)
   return window
 }
 

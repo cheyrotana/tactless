@@ -963,6 +963,9 @@ main {
 .for-clips {
   --c: var(--color-sun);
 }
+.for-deeds {
+  --c: var(--color-mint);
+}
 .for-apps {
   --c: var(--color-purple);
 }
@@ -1085,6 +1088,12 @@ main {
 }
 .holder:has(.two) {
   --h: 128px;
+}
+.holder:has(.three) {
+  --h: 190px;
+}
+.shelf-row {
+  cursor: grab;
 }
 .holder.glued {
   --gap: 8px;
@@ -1766,6 +1775,456 @@ main {
   padding: 7px;
   translate: 0 -50%;
   color: var(--c);
+}
+.m.shelf {
+  --c: var(--color-sun);
+}
+.m.event {
+  --c: var(--color-purple);
+}
+.m.away {
+  --c: var(--color-coral);
+}
+.m.bluetooth {
+  --c: var(--color-blue);
+}
+.m.alerts {
+  --c: var(--color-mint);
+}
+.files {
+  position: absolute;
+  inset: 0;
+}
+.m.shelf.on .files {
+  cursor: grab;
+}
+.files svg,
+.big-icon {
+  position: absolute;
+  left: 50%;
+  top: 44%;
+  width: 42cqmin;
+  translate: -50% -50%;
+}
+.files b,
+.alerts .all b {
+  position: absolute;
+  left: 72px;
+  right: 72px;
+  bottom: 20px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.event h2 {
+  position: absolute;
+  left: 22px;
+  top: 18px;
+  font-size: clamp(32px, 22cqh, 68px);
+}
+.event p {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  top: 40cqh;
+  font-size: 22px;
+  line-height: 1.15;
+  font-weight: 800;
+}
+.event .big-icon {
+  left: auto;
+  right: 72px;
+  top: auto;
+  bottom: 14px;
+  width: 38px;
+  translate: none;
+}
+.event:not(:has(h2)) .big-icon {
+  left: 50%;
+  right: auto;
+  top: 58%;
+  bottom: auto;
+  width: 34cqmin;
+  translate: -50% -50%;
+}
+.event form {
+  position: absolute;
+  left: 18px;
+  right: 18px;
+  top: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  gap: 8px;
+}
+.event input {
+  height: 42px;
+  min-width: 0;
+  padding: 0 14px;
+  border-radius: 14px;
+  font-size: 17px;
+  font-weight: 700;
+  background: var(--ink);
+  color: #fff;
+}
+.event input::placeholder {
+  color: #fff;
+  opacity: 0.45;
+}
+.event form button {
+  padding: 11px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: var(--c);
+}
+.event form button:disabled {
+  opacity: 0.35;
+}
+.eye {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 70cqmin;
+  height: 6cqmin;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: currentColor;
+  overflow: hidden;
+  transition: height 0.3s var(--spring);
+}
+.away.on .eye {
+  height: 40cqmin;
+}
+.eye i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 24cqmin;
+  height: 24cqmin;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--face);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.away.seen .eye i {
+  opacity: 1;
+}
+.bluetooth ul {
+  position: absolute;
+  inset: 18px 22px 62px;
+  overflow-y: auto;
+}
+.bluetooth li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+  font-size: 20px;
+}
+.bluetooth li b {
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bluetooth li i {
+  font-style: normal;
+  font-weight: 800;
+}
+.bluetooth li span {
+  grid-column: 1 / 3;
+  height: 22px;
+  padding: 4px;
+  border-radius: 11px;
+  background: currentColor;
+}
+.bluetooth li u {
+  display: block;
+  height: 100%;
+  min-width: 14px;
+  border-radius: 7px;
+  background: var(--c);
+}
+.tools-board.hands > .m {
+  flex-basis: 25%;
+  height: 50%;
+}
+.hand-pad {
+  --c: var(--color-sun);
+}
+.hand-shapes {
+  --c: var(--color-pink);
+}
+.hand-numpad {
+  --c: var(--color-blue);
+}
+.hand-wheel {
+  --c: var(--color-coral);
+}
+.hand-edge {
+  --c: var(--color-green);
+}
+.hand-codes {
+  --c: var(--color-purple);
+}
+.hand-sounds {
+  --c: var(--color-orange);
+}
+.hand-ear {
+  --c: var(--color-mint);
+}
+.pin[aria-pressed='true'].left {
+  opacity: 1;
+}
+.touch,
+.screen-edge {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 74cqmin;
+  height: 52cqmin;
+  translate: -50% -50%;
+  border-radius: 24px;
+  background: currentColor;
+}
+.touch i {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  width: 24%;
+  max-height: calc(100% - 20px);
+  min-height: 24px;
+  border-radius: 14px;
+  background: var(--face);
+  transition: height 0.15s;
+}
+.touch i + i {
+  left: auto;
+  right: 10px;
+}
+.screen-edge i {
+  position: absolute;
+  right: 8px;
+  top: 20%;
+  width: 10px;
+  height: 60%;
+  border-radius: 5px;
+  background: var(--face);
+}
+.screen-edge i + i {
+  right: 20%;
+  top: 8px;
+  width: 60%;
+  height: 10px;
+}
+.slot {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  background: currentColor;
+  text-align: center;
+  transition: transform 0.2s var(--spring);
+}
+button.slot:hover {
+  transform: scale(1.04);
+}
+.slot > * {
+  display: block;
+  color: var(--face);
+}
+.slot b {
+  font-size: min(40px, 15cqh);
+  line-height: 1;
+  font-weight: 800;
+}
+.slot small {
+  padding: 3px 6px 0;
+  font-size: 13px;
+  line-height: 1.1;
+  font-weight: 600;
+}
+.letters {
+  position: absolute;
+  inset: 16px 16px 64px;
+  display: grid;
+  grid-template: repeat(2, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.digits {
+  position: absolute;
+  inset: 16px 16px 64px;
+  display: grid;
+  grid-template: repeat(4, minmax(0, 1fr)) / repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.digits i {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: currentColor;
+  font-size: min(28px, 11cqh);
+  font-weight: 800;
+  font-style: normal;
+}
+.digits b {
+  color: var(--face);
+}
+.rose {
+  position: absolute;
+  left: 50%;
+  top: 43%;
+  width: 78cqmin;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+}
+.rose .slot {
+  position: absolute;
+  width: 42%;
+  height: 32%;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+}
+.rose .slot small {
+  max-width: 100%;
+  padding: 0 6px;
+  white-space: normal;
+}
+.rose .up {
+  left: 29%;
+  top: 0;
+}
+.rose .down {
+  left: 29%;
+  bottom: 0;
+}
+.rose .left {
+  left: 0;
+  top: 34%;
+}
+.rose .right {
+  right: 0;
+  top: 34%;
+}
+.wheel-window {
+  --face: #201813;
+  position: fixed;
+  inset: 0;
+  container-type: size;
+  color: #f5ecdf;
+}
+.wheel-window .rose {
+  top: 50%;
+  width: 96cqmin;
+}
+.wheel-window .slot small {
+  font-size: 16px;
+  font-weight: 700;
+}
+.wheel-window .aimed {
+  color: var(--color-coral);
+  transform: scale(1.1);
+}
+.hand-codes form {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 16px;
+  display: grid;
+  grid-template-columns: 34% minmax(0, 1fr) 38px;
+  gap: 6px;
+}
+.hand-codes input {
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 17px;
+  font-weight: 700;
+  background: var(--ink);
+  color: #fff;
+}
+.hand-codes input::placeholder {
+  color: #fff;
+  opacity: 0.4;
+}
+.hand-codes form button {
+  border-radius: 12px;
+  padding: 9px;
+  background: var(--ink);
+  color: var(--c);
+}
+.hand-codes form button:disabled {
+  opacity: 0.35;
+}
+.hand-codes ul {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  top: 64px;
+  bottom: 62px;
+  overflow-y: auto;
+}
+.hand-codes li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  font-size: 17px;
+}
+.hand-codes li b {
+  font-weight: 800;
+}
+.hand-codes li span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hand-codes li button {
+  width: 26px;
+  padding: 6px;
+}
+.keycap {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 46cqmin;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 24px;
+  background: color-mix(in srgb, currentColor 55%, #000);
+}
+.keycap i {
+  position: absolute;
+  inset: 0 0 12%;
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+  background: currentColor;
+  font-size: 24cqmin;
+  font-weight: 800;
+  font-style: normal;
+  transition: transform 0.08s;
+}
+.keycap b {
+  color: var(--face);
+}
+.keycap.down i {
+  transform: translateY(11%);
+}
+.heard {
+  position: absolute;
+  inset: 16px 16px 64px;
+  display: grid;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.heard .slot b {
+  font-size: min(28px, 11cqh);
 }
 .screen-lens {
   position: fixed;

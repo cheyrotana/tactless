@@ -115,6 +115,9 @@ static class Helper
             Environment.Exit(0);
         }) { IsBackground = true }.Start();
         new Thread(Measure) { IsBackground = true }.Start();
+        new Thread(() => Safely(Around.Watch)) { IsBackground = true }.Start();
+        new Thread(() => Safely(Around.WatchDrags)) { IsBackground = true }.Start();
+        new Thread(() => Safely(Hands.Run)) { IsBackground = true }.Start();
         new Thread(() => Safely(Power.Watch)) { IsBackground = true }.Start();
         new Thread(() => Safely(WatchLight)) { IsBackground = true }.Start();
 
@@ -171,6 +174,12 @@ static class Helper
             case "wifi": Power.Walking = part[1] == "1"; break;
             case "lux": Power.Watching = part[1] == "1"; break;
             case "dark": Power.Dark(part[1] == "1"); break;
+            case "face": Around.Look(int.Parse(part[1]), int.Parse(part[2]), Convert.FromBase64String(part[3])); break;
+            case "hands": Hands.Set(part[1]); break;
+            case "codes": Hands.Codes(Decode(part[1])); break;
+            case "chord": Hands.Chord(part[1]); break;
+            case "digit": Hands.Digit(Decode(part[1])); break;
+            case "bright": Hands.Brightness(int.Parse(part[1])); break;
             case "self": Desk.Self = uint.Parse(part[1]); break;
             case "top": Desk.Top(); break;
             case "focus": Desk.Focus(part[1] == "1"); break;

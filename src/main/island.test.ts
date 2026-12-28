@@ -18,5 +18,5 @@ test('snaps back to the top and the middle when dropped close to them', () => {
 test('opens upwards in the lower half, and never leaves the screen', () => {
   const { bounds, place } = placeIsland([5000, 5000], area)
   expect(place).toEqual({ at: 460, glued: false, low: true })
-  expect(bounds).toEqual({ x: 1460, y: 862, ...ISLAND })
+  expect(bounds).toEqual({ x: 1460, y: 796, ...ISLAND })
 })

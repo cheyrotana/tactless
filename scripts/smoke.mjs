@@ -15,7 +15,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const PARTS = ['controls', 'desktop', 'desk']
+const PARTS = ['controls', 'desktop', 'desk', 'hands']
 const part = process.env.SMOKE_PART
 const shots = process.argv[2]
 if (!part) {
@@ -80,6 +80,7 @@ const child = spawn(
     `--remote-debugging-port=${PORT}`,
     '--disable-features=CalculateNativeWinOcclusion',
     '--disable-renderer-backgrounding',
+    '--use-fake-device-for-media-stream',
     `--user-data-dir=${profile}`
   ],
   { stdio: 'inherit', env: { ...process.env, TACTLESS_SANDBOX: sandbox } }
@@ -434,6 +435,126 @@ async function desk(panel, island) {
   check('Escape closes the screen picture', !(await until(({ lens: open }) => !open)).lens)
 }
 
+async function around(panel, island) {
+  const state = async () => (await panel.state()).around
+  const until = async (ok) => {
+    for (let i = 0; i < 60 && !ok(await state()); i++) await wait(100)
+    return state()
+  }
+  const at = new Date(Date.now() + 8 * 60_000).toISOString().replace(/[-:]|\.\d+/g, '')
+  writeFileSync(
+    join(sandbox, 'calendar.ics'),
+    `BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nSUMMARY:Networking class\r\nDTSTART:${at}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n`
+  )
+  await openPage(panel, 'Around')
+  await wait(400)
+  await panel.shot('around')
+
+  await panel.run(
+    `window.api.act({ do: 'shelve', paths: ${JSON.stringify([film, filmCopy, join(sandbox, 'gone.txt')])} })`
+  )
+  let now = await until(({ shelf }) => shelf.length)
+  check('files wait on the shelf, and missing ones do not', now.shelf.length === 2, now.shelf)
+
+  await panel.run("window.api.act({ do: 'calendar', link: 'https://example.test/me.ics' })")
+  now = await until(({ event }) => event)
+  check('the next event is found', now.event?.title === 'Networking class', now)
+  let said = ''
+  for (let i = 0; i < 40 && !/Networking/.test(said); i++) {
+    said = await island.run("document.querySelector('#island').innerText")
+    await wait(50)
+  }
+  check('and the island says it', /Networking class[^]*8 min/.test(said), said)
+  await island.shot('island-event')
+
+  await panel.press('Lock when I walk away')
+  await wait(3500)
+  now = await state()
+  check('the camera is watched without locking', now.away.on && !now.away.seen, now.away)
+  await panel.shot('around-on')
+  await panel.press('Lock when I walk away')
+
+  writeFileSync(join(sandbox, 'Downloads', 'notes.pdf'), Buffer.alloc(3000))
+  said = ''
+  for (let i = 0; i < 60 && !/notes/.test(said); i++) {
+    said = await island.run("document.querySelector('#island').innerText")
+    await wait(50)
+  }
+  check('a finished download is told', /notes\.pdf/.test(said), said)
+  await wait(3500)
+  await island.run("document.querySelector('#island').click()")
+  await wait(600)
+  await island.shot('island-shelf')
+  await panel.press('Empty the shelf')
+  check('the shelf can be emptied', !(await state()).shelf.length)
+  await panel.press('Forget the calendar')
+  check('the calendar can be forgotten', (await state()).calendar === 'none')
+}
+
+async function hands(panel, island) {
+  const state = async () => (await panel.state()).hands
+  const until = async (ok) => {
+    for (let i = 0; i < 60 && !ok(await state()); i++) await wait(100)
+    return state()
+  }
+  await openPage(panel, 'Hands')
+  await wait(500)
+  await panel.shot('hands')
+  const { on, touchpad } = await state()
+  check('nothing listens until it is asked to', !Object.values(on).some(Boolean), on)
+
+  const labels = await panel.run(
+    "[...document.querySelectorAll('.hands .pin.left')].map((key) => key.ariaLabel)"
+  )
+  check('every tool is there', labels.length === (touchpad ? 8 : 7), labels)
+  for (const label of labels) await panel.press(label)
+  let now = await state()
+  check('all of them turn on', Object.values(now.on).filter(Boolean).length === labels.length, now)
+
+  const type = (label, text) =>
+    panel.run(`(() => {
+      const input = document.querySelector('[aria-label="${label}"]:is(input)')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '${text}')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })()`)
+  await type('Code', ';hi')
+  await type('Text', 'Hello there')
+  await panel.press('Save')
+  now = await state()
+  check('a short code is kept', now.codes.join() === ';hi,Hello there', now.codes)
+  await wait(400)
+  await panel.shot('hands-on')
+
+  const slot = (name) => `document.querySelector('.hands [aria-label^="${name}:"]')`
+  await panel.run(`${slot('C')}.click()`)
+  const picker = await connect('picker')
+  for (let i = 0; i < 60 && !(await picker.run("!!document.querySelector('.found div')")); i++)
+    await wait(100)
+  await picker.shot('picker-deeds')
+  await picker.run(`(() => {
+    const input = document.querySelector('input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'lock the')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  for (let i = 0; i < 40; i++) {
+    if ((await picker.run("document.querySelectorAll('.found div').length")) === 1) break
+    await wait(100)
+  }
+  await picker.key('Enter')
+  now = await until(({ slots }) => slots.C === 'lock')
+  check('a letter can be given something else to do', now.slots.C === 'lock', now.slots)
+
+  await island.run("window.api.act({ do: 'heard', what: 'clap' })")
+  await wait(300)
+  const opened = join(sandbox, 'opened.txt')
+  check('a double clap runs its action', existsSync(opened) && /lock/.test(readFileSync(opened)))
+  await panel.press('Forget ;hi')
+  check('a code can be forgotten', !(await state()).codes.length)
+  for (const label of labels) await panel.press(label)
+  check('and all turn off again', !Object.values((await state()).on).some(Boolean))
+  await around(panel, island)
+}
+
 async function desktop(panel, island) {
   await panel.press('Timer on the island')
   await panel.run(
@@ -691,7 +812,7 @@ try {
   for (let i = 0; i < 100 && !(await panel.run("!!document.querySelector('nav button')")); i++)
     await wait(100)
   await wait(2000)
-  await { controls, desktop, desk }[part](panel, island)
+  await { controls, desktop, desk, hands }[part](panel, island)
 } catch (error) {
   failed++
   console.error(error)

@@ -50,6 +50,7 @@
     "vitest": "^4.1.12"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "ical.js": "^2.2.1"
   }
 }

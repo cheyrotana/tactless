@@ -5,6 +5,7 @@ import { act } from './hooks'
 import {
   BinIcon,
   CloseIcon,
+  CodeIcon,
   CopyIcon,
   FolderIcon,
   FileIcon,
@@ -25,7 +26,8 @@ const REASONS: Record<Why, { text: string; color: string; icon: React.ReactNode 
   copy: { text: 'Exact copy', color: 'pink', icon: CopyIcon },
   installed: { text: 'Already installed', color: 'purple', icon: InstallerIcon },
   installer: { text: 'Old installer', color: 'purple', icon: InstallerIcon },
-  old: { text: 'Not opened for a year', color: 'blue', icon: FileIcon }
+  old: { text: 'Not opened for a year', color: 'blue', icon: FileIcon },
+  project: { text: 'Old project', color: 'green', icon: CodeIcon }
 }
 const PICTURED = /\.(png|jpe?g|gif|webp|bmp|heic|mp4|mkv|mov|avi|webm|m4v|exe)$/i
 const FAR = 90

@@ -2,12 +2,12 @@
 
 ## Status
 
-Version 1 works: the panel, the island, music and timer with desktop widgets, volume, keep awake, system and Mac mode. From version 2, Clean works too, and every block can sit on the desktop. The island can be hidden and dragged, and so can the widgets. Also done: Repos with unsaved work, Clipboard history with files, and Modes. It has an installer and updates itself. Ports, Power and Desk work too. Next: Hands, then the rest of the island.
+Version 1 works: the panel, the island, music and timer with desktop widgets, volume, keep awake, system and Mac mode. From version 2, Clean works too, and every block can sit on the desktop. The island can be hidden and dragged, and so can the widgets. Also done: Repos with unsaved work, Clipboard history with files, and Modes. It has an installer and updates itself. Hands, Desk, Around, Power and Ports work too, so every tool on the list is built. Next: trying them by hand on a real laptop.
 
 - `npm run dev` starts it, `npm run smoke` presses every control in the real app.
-- `helper/Helper.cs` is the Windows helper (music, volume, brightness, graphics, network, copied files, full-screen apps, pinning widgets to the desktop). The compiler that comes with Windows builds it, so nothing extra is installed.
+- `helper/Helper.cs` is the Windows helper (music, volume, brightness, graphics, network, copied files, full-screen apps, pinning widgets to the desktop), with one more file next to it for each page. The compiler that comes with Windows builds it, so nothing extra is installed.
 - `npm run build:win` makes the installer. To release, raise the version in `package.json` and push a tag such as `v0.2.0`: GitHub builds it, installs it, opens it and prepares a draft release. The apps people have update themselves once that draft is published.
-- Not tried yet: more than one monitor.
+- Not tried yet: more than one monitor, a USB device, a Bluetooth battery, a real face, real knocks, the touchpad gestures, the siren and the shutdown.
 
 ## Versions
 
@@ -32,13 +32,16 @@ Version 1 works: the panel, the island, music and timer with desktop widgets, vo
 - **Volume keys:** while the island is on screen, Tactless answers them itself, because that is what keeps the Windows popup away. The brightness keys go straight to the screen, so there Windows still shows its own popup as well.
 - **Shortcuts:** Ctrl+Alt+V searches the clipboard and pastes into the window that was in front. Ctrl+Alt+R searches repos. Ctrl+Alt+F hides every other window. Ctrl+Alt+C copies a colour, Ctrl+Alt+S pins a part of the screen and Ctrl+Alt+T copies the text in it.
 
+- **Listening:** the keyboard and mouse are only watched while a Hands tool that needs it is on, and typed letters never leave the helper. Knocks, claps and faces are recognised on the PC, and no sound or picture is kept.
+- **Touchpad:** holding Right Alt or Right Ctrl keeps the pointer still. A quick press of a mouse's side button is still Back.
+- **Walk-away lock:** it locks only after it has seen a face, and only when the mouse and keyboard have been still for half a minute too.
+- **Theft alarm:** it keeps the laptop awake with the lid shut, also on battery, because closing the lid would silence it. The lid setting goes back when the alarm is off or Tactless closes.
+- **Old projects:** Clean offers node_modules and build folders only when git ignores them and nobody has touched the project for 60 days.
+- **Next event:** reads the secret iCal link of a calendar, because Windows does not let an app like this one read its calendar.
+
 ## Mac mode
 
 - First press of the red button: only the Tactless window turns into a Mac window.
 - Second press: the whole screen gets a fake menu bar, notch, dock and wallpaper, drawn on top. Other apps keep their Windows look.
 - The red dot or Esc brings everything back. It must also undo itself if the app closes or crashes.
 - Windows system files are never changed. A pear is used instead of Apple's logo.
-
-## Check early
-
-- Trackpad pad: can the pointer be held still while a key is down? Test on a real laptop before building version 2. The main PC is a desktop with no touchpad or battery.

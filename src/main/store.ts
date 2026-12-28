@@ -1,6 +1,7 @@
 import { app } from 'electron'
 import { readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { FIRST_SLOTS, type Hand, type Slot } from '../shared/hands'
 import {
   PINNABLE,
   type Pinnable,
@@ -28,6 +29,14 @@ export type Saved = {
   off: [number, number]
   dark: boolean
   spaces: Placed[][]
+  calendar: string | null
+  away: boolean
+  alerts: boolean
+  hands: {
+    on: Partial<Record<Hand, boolean>>
+    slots: Record<Slot, string>
+    codes: [string, string][]
+  }
   /** What closing the lid did before Tactless changed it, plugged in and on battery. */
   lidWas: [number, number] | null
   places: Partial<Record<Pinnable, [number, number]>>
@@ -48,6 +57,10 @@ const DEFAULTS: Saved = {
   off: [1, 0],
   dark: false,
   spaces: [[], [], []],
+  calendar: null,
+  away: false,
+  alerts: true,
+  hands: { on: {}, slots: FIRST_SLOTS, codes: [] },
   lidWas: null,
   places: {}
 }

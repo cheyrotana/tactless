@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import type { Api } from '../shared/types'
 
 const listen =
@@ -12,9 +12,11 @@ const listen =
 const api: Api = {
   state: () => ipcRenderer.invoke('state'),
   picture: (path) => ipcRenderer.invoke('picture', path),
+  paths: (files) => files.map((file) => webUtils.getPathForFile(file)).filter(Boolean),
   seen: () => ipcRenderer.invoke('seen'),
   act: (action) => ipcRenderer.send('act', action),
   onState: listen('state'),
+  onKey: listen('key'),
   onNote: listen('note')
 }
 

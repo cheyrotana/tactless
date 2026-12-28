@@ -1,6 +1,18 @@
 import { useEffect, useState } from 'react'
 import { PINNABLE, type Pinnable, type State, type View } from '../../shared/types'
+import { AlertsBlock, AwayBlock, BluetoothBlock, EventBlock, ShelfBlock } from './Around'
 import { Colour, Focus, Mixer, Read, Shots, Socket, Spaces, Top } from './Desk'
+import {
+  CodesBlock,
+  EarBlock,
+  EdgeBlock,
+  NumpadBlock,
+  PadBlock,
+  ShapesBlock,
+  SoundsBlock,
+  Wheel,
+  WheelBlock
+} from './Hands'
 import Island from './Island'
 import { Lens, Shot } from './Lens'
 import { Dock, MenuBar, Wall } from './MacScreen'
@@ -34,7 +46,20 @@ const WIDGETS: Record<Pinnable, (props: { state: State }) => React.JSX.Element> 
   shot: Shots,
   read: Read,
   socket: Socket,
-  spaces: Spaces
+  spaces: Spaces,
+  pad: PadBlock,
+  shapes: ShapesBlock,
+  numpad: NumpadBlock,
+  wheel: WheelBlock,
+  edge: EdgeBlock,
+  codes: CodesBlock,
+  sounds: SoundsBlock,
+  ear: EarBlock,
+  shelf: ShelfBlock,
+  event: EventBlock,
+  away: AwayBlock,
+  bluetooth: BluetoothBlock,
+  alerts: AlertsBlock
 }
 const isWidget = (view: View): view is Pinnable => (PINNABLE as readonly View[]).includes(view)
 
@@ -64,6 +89,8 @@ export default function App({ view, first }: { view: View; first: State }): Reac
       return <Picker state={state} />
     case 'lens':
       return <Lens />
+    case 'wheel-window':
+      return <Wheel state={state} />
     case 'shot-window':
       return <Shot />
     case 'wall':

@@ -3,6 +3,8 @@ import { MODES, type Mode, type State } from '../../shared/types'
 import Clean from './Clean'
 import Clipboard from './Clipboard'
 import Desk from './Desk'
+import Around from './Around'
+import Hands from './Hands'
 import Ports from './Ports'
 import Power from './Power'
 import Repos from './Repos'
@@ -35,7 +37,7 @@ function Joke({ onClose }: { onClose: () => void }): React.JSX.Element {
   )
 }
 
-const PAGES = ['Panel', 'Desk', 'Power', 'Ports', 'Clean'] as const
+const PAGES = ['Panel', 'Hands', 'Desk', 'Around', 'Power', 'Ports', 'Clean'] as const
 const ROW = 42
 const MODE_COLORS: Record<Mode, string> = {
   Everyday: 'mint',
@@ -167,6 +169,10 @@ export default function Panel({ state }: { state: State }): React.JSX.Element {
         </header>
         {page === 'Clean' ? (
           <Clean state={state} />
+        ) : page === 'Around' ? (
+          <Around state={state} />
+        ) : page === 'Hands' ? (
+          <Hands state={state} />
         ) : page === 'Desk' ? (
           <Desk state={state} />
         ) : page === 'Power' ? (

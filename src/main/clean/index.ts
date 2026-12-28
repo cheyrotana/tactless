@@ -56,6 +56,7 @@ async function trash(target: string): Promise<void> {
 export function startCleaner(
   kept: Record<string, number>,
   computer: () => Promise<Computer>,
+  repos: () => string[],
   changed: (state: Clean) => void
 ): Cleaner {
   let child: UtilityProcess | null = null
@@ -79,7 +80,11 @@ export function startCleaner(
         child = null
         done(null)
       })
-      running.postMessage({ drives: sandbox ? [] : drives, places } satisfies Order)
+      running.postMessage({
+        drives: sandbox ? [] : drives,
+        repos: repos(),
+        places
+      } satisfies Order)
     })
   }
 

@@ -6,6 +6,7 @@ import {
   Menu,
   nativeImage,
   nativeTheme,
+  net,
   powerMonitor,
   powerSaveBlocker,
   screen,
@@ -13,12 +14,13 @@ import {
   Tray
 } from 'electron'
 import { spawn } from 'node:child_process'
-import { appendFileSync, existsSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, statSync, watch } from 'node:fs'
 import path from 'node:path'
 import trayIcon from '../../resources/tray.png?asset'
 import { bytes } from '../shared/bytes'
 import { clock, span } from '../shared/clock'
 import { changesIn, listPorts, movePort, sidesOf } from '../shared/ports'
+import { deedName, HANDS, isDeed, type Hand, type Slot } from '../shared/hands'
 import { percentOf, ranLow, strength, wantsDark } from '../shared/power'
 import {
   PINNABLE,
@@ -29,6 +31,8 @@ import {
   type Note,
   type Picking,
   type Desk,
+  type Around,
+  type Hands,
   type Lens as LensWhat,
   type Pinnable,
   type Ports,
@@ -37,13 +41,16 @@ import {
   type State
 } from '../shared/types'
 import { Awake } from './awake'
+import { Away } from './away'
 import { Bedtime } from './bedtime'
+import { nextEvent } from './calendar'
+import { findPrograms, HandReader } from './hands'
 import { Lens } from './lens'
 import { startCleaner, type Computer } from './clean'
 import type { Cleaner } from './clean/cleaner'
 import { Clips } from './clips'
 import { readCopied, watchTestBoard, writeCopied } from './copies'
-import { Helper, pack, type DeskMessage, type HelperMessage } from './helper'
+import { Helper, pack, type AroundMessage, type DeskMessage, type HelperMessage } from './helper'
 import { ISLAND, placeIsland } from './island'
 import { PLANS } from './modes'
 import { RepoShelf } from './repos'
@@ -52,7 +59,7 @@ import { load, save, type Saved } from './store'
 import { measure } from './system'
 import { Countdown } from './timer'
 import { installUpdate, watchForUpdates } from './updates'
-import { openIsland, openMacScreen, openPanel, openPicker, openWidget } from './windows'
+import { openIsland, openMacScreen, openPanel, openPicker, openWheel, openWidget } from './windows'
 
 const REOPEN_MS = 3000
 const COMPUTER_MS = 4000
@@ -82,6 +89,12 @@ let bedtime: Bedtime
 let guard = 0
 let lens: Lens
 let savingSpace = 0
+let handReader: HandReader
+let toldEvent = ''
+let dropUntil: NodeJS.Timeout | undefined
+const away = new Away()
+let choosing: Slot | null = null
+let wheel: BrowserWindow | null = null
 let quietVolume: State['volume'] = null
 let light: number | null = null
 let peak = SLOWEST_PEAK
@@ -133,6 +146,8 @@ function showPanel(): void {
   if (!panel) {
     panel = openPanel()
     const opened = panel
+    // The tests press through a debugger. A real mouse passing by would change their page.
+    if (sandbox) opened.setIgnoreMouseEvents(true)
     opened.once('ready-to-show', () => opened.show())
     opened.on('close', (event) => {
       if (quitting) return
@@ -398,6 +413,7 @@ async function pick(what: Picking, byShortcut: boolean): Promise<void> {
     picker?.show()
     picker?.focus()
   }
+  if (what === 'deeds') update({ programs: findPrograms() })
   if (what === 'apps') {
     update({ apps: [] })
     helper.send('apps')
@@ -469,6 +485,229 @@ function hearDesk(message: HelperMessage): message is DeskMessage {
   } else if (message.t === 'refused') {
     if (message.what === 'top') note('top', state.desk.front?.app ?? 'Window', 'Not allowed')
     else note('socket', state.desk.port?.name ?? 'Port', 'Not allowed')
+  } else return false
+  return true
+}
+
+const setHands = (change: Partial<Hands>): void => update({ hands: { ...state.hands, ...change } })
+
+function tellHands(): void {
+  const { on } = state.hands
+  helper.set('codes', pack(saved.hands.codes.map((code) => code.join('\t')).join('\n')))
+  helper.set('hands', HANDS.filter((tool) => on[tool] && tool !== 'ear').join(','))
+}
+
+function setHand(tool: Hand, on: boolean): void {
+  // The numpad takes the touchpad away, so it is never on by itself after a restart.
+  if (tool !== 'numpad') {
+    saved.hands.on = { ...saved.hands.on, [tool]: on }
+    save(saved)
+  }
+  setHands({ on: { ...state.hands.on, [tool]: on } })
+  tellHands()
+}
+
+function saveCodes(codes: Saved['hands']['codes']): void {
+  saved.hands.codes = codes
+  save(saved)
+  setHands({ codes })
+  tellHands()
+}
+
+function aimWheel(aim: number | null, held: string | null): void {
+  setHands({ aim })
+  if (!held) return wheel?.hide()
+  if (wheel?.isVisible()) return
+  const at = screen.getCursorScreenPoint()
+  if (!wheel) {
+    wheel = openWheel(at)
+    const opened = wheel
+    opened.once(
+      'ready-to-show',
+      () => state.hands.on.wheel && opened.webContents.send('state', state)
+    )
+    opened.on('closed', () => (wheel = null))
+  }
+  const { width, height } = wheel.getBounds()
+  wheel.setPosition(Math.round(at.x - width / 2), Math.round(at.y - height / 2))
+  wheel.showInactive()
+}
+
+function run(deed: string): void {
+  if (!isDeed(deed)) {
+    if (sandbox) appendFileSync(path.join(sandbox, 'opened.txt'), `${deed}\n`)
+    else void shell.openPath(deed)
+    return note('hands', deedName(deed), '')
+  }
+  switch (deed) {
+    case 'toggle':
+    case 'next':
+    case 'prev':
+      return act({ do: 'music', what: deed }, null)
+    case 'mute':
+      return act({ do: 'mute' }, null)
+    case 'focus':
+      return act({ do: 'focus' }, null)
+    case 'shot':
+    case 'read':
+    case 'colour':
+      return act({ do: 'lens', what: deed }, null)
+    case 'desktop':
+      return helper.send('chord 91+68')
+    case 'clips':
+    case 'repos':
+      return void pick(deed, true)
+    case 'panel':
+      return act({ do: 'window', what: 'show' }, null)
+    case 'lock':
+      return lockPc()
+  }
+}
+
+const setAround = (change: Partial<Around>): void =>
+  update({ around: { ...state.around, ...change } })
+
+const DROP_MS = 400
+const MOST_SHELVED = 50
+const PARTIAL = /\.(crdownload|part|partial|download|opdownload|tmp|!ut|!qb)$|^~\$|^\./i
+const EVENT_NOTE_MS = 10 * 60_000
+const [GREY_WIDTH, GREY_HEIGHT] = [320, 240]
+
+/** The island lets the mouse through, and files too, so it is only solid while something is dragged over it. */
+function hearDrag(on: boolean, x: number, y: number): void {
+  clearInterval(dropUntil)
+  if (!on) {
+    if (!state.around.dropping) return
+    dropUntil = setTimeout(() => {
+      setAround({ dropping: false })
+      island?.setIgnoreMouseEvents(true, { forward: true })
+    }, DROP_MS)
+    return
+  }
+  const over = (at: Electron.Point): boolean => {
+    if (!island?.isVisible()) return false
+    const { bounds, place } = findIsland()
+    return (
+      Math.abs(at.x - bounds.x - place.at) < 220 &&
+      at.y >= bounds.y &&
+      at.y < bounds.y + bounds.height
+    )
+  }
+  if (over(screen.screenToDipPoint({ x, y }))) return
+  dropUntil = setInterval(() => {
+    const dropping = over(screen.getCursorScreenPoint())
+    if (dropping === state.around.dropping) return
+    setAround({ dropping })
+    island?.setIgnoreMouseEvents(!dropping, { forward: true })
+  }, 60)
+}
+
+async function dragShelf(sender: BrowserWindow | null): Promise<void> {
+  const files = state.around.shelf.map((file) => file.path).filter((file) => existsSync(file))
+  if (!sender || !files.length) return setAround({ shelf: [] })
+  const icon = await app.getFileIcon(files[0], { size: 'normal' }).catch(() => trayPicture())
+  sender.webContents.startDrag({
+    file: files[0],
+    files,
+    icon: icon.isEmpty() ? trayPicture() : icon
+  })
+}
+
+const trayPicture = (): Electron.NativeImage => nativeImage.createFromPath(trayIcon)
+
+async function readCalendar(): Promise<void> {
+  const link = saved.calendar
+  if (!link) return
+  try {
+    const text = sandbox
+      ? readFileSync(path.join(sandbox, 'calendar.ics'), 'utf8')
+      : await net.fetch(link).then((answer) => {
+          if (!answer.ok) throw new Error(String(answer.status))
+          return answer.text()
+        })
+    if (saved.calendar === link) setAround({ event: nextEvent(text), calendar: 'ok' })
+  } catch {
+    if (saved.calendar === link) setAround({ calendar: 'failed' })
+  }
+}
+
+function setCalendar(link: string | null): void {
+  const clean = link?.replace(/^webcal:/i, 'https:') ?? null
+  if (clean && !/^https:\/\/\S+$/i.test(clean)) return note('event', 'Calendar', 'Not a link')
+  saved.calendar = clean
+  save(saved)
+  setAround({ calendar: clean ? 'ok' : 'none', event: null })
+  void readCalendar()
+}
+
+function checkEvent(): void {
+  const { event } = state.around
+  if (!event) return
+  const left = event.at - Date.now()
+  const key = `${event.title} ${event.at}`
+  if (left <= 0) {
+    note('event', event.title, 'Now', { chime: true })
+    setAround({ event: null })
+    return void readCalendar()
+  }
+  if (left > EVENT_NOTE_MS || toldEvent === key) return
+  toldEvent = key
+  note('event', event.title, `${Math.ceil(left / 60_000)} min`)
+}
+
+function lockPc(): void {
+  if (sandbox) return appendFileSync(path.join(sandbox, 'opened.txt'), 'lock\n')
+  spawn('rundll32.exe', ['user32.dll,LockWorkStation'], { stdio: 'ignore' })
+}
+
+function setAway(on: boolean): void {
+  away.reset()
+  saved.away = on
+  save(saved)
+  setAround({ away: { ...state.around.away, on, seen: false } })
+}
+
+function watchDownloads(): void {
+  const folder = sandbox ? path.join(sandbox, 'Downloads') : app.getPath('downloads')
+  const waiting = new Map<string, NodeJS.Timeout>()
+  const began = Date.now()
+  try {
+    watch(folder, (_event, name) => {
+      if (!name || PARTIAL.test(name)) return
+      clearTimeout(waiting.get(name))
+      const tell = (): void => {
+        waiting.delete(name)
+        const stats = statSync(path.join(folder, name), { throwIfNoEntry: false })
+        if (!stats?.isFile() || !stats.size || stats.birthtimeMs < began) return
+        if (Date.now() - stats.ctimeMs < 10_000 && state.around.alerts)
+          note('alerts', name, bytes(stats.size))
+      }
+      waiting.set(name, setTimeout(tell, 900))
+    }).on('error', () => {})
+  } catch {
+    return
+  }
+}
+
+function hearAround(message: HelperMessage): message is AroundMessage {
+  if (message.t === 'drag') hearDrag(message.on, message.x, message.y)
+  else if (message.t === 'mic') {
+    const { mic, alerts } = state.around
+    setAround({ mic: message.app })
+    if (alerts && message.app !== mic)
+      note('mic', message.app ?? mic ?? 'Microphone', message.app ? 'Mic on' : 'Mic off')
+  } else if (message.t === 'bluetooth') {
+    const before = new Set(state.around.bluetooth.map(({ name }) => name))
+    setAround({ bluetooth: message.list })
+    for (const { name, level } of message.list)
+      if (!before.has(name)) note('bluetooth', name, `${level}%`)
+  } else if (message.t === 'faces') {
+    if (!state.around.away.on || state.around.away.locked) return true
+    const now = away.look(message.count, powerMonitor.getSystemIdleTime() * 1000)
+    if (away.seen !== state.around.away.seen)
+      setAround({ away: { ...state.around.away, seen: away.seen } })
+    if (now === 'warn') note('away', 'Locking', '10 sec', { chime: true })
+    if (now === 'lock') lockPc()
   } else return false
   return true
 }
@@ -545,8 +784,22 @@ function hearPorts(ports: Ports): void {
 }
 
 function hear(message: HelperMessage): void {
-  if (hearDesk(message)) return
-  if (message.t === 'full') {
+  if (hearDesk(message) || hearAround(message)) return
+  if (message.t === 'key') {
+    for (const window of [island, panel, widgets.sounds]) window?.webContents.send('key', message)
+  } else if (
+    message.t === 'held' ||
+    message.t === 'moved' ||
+    message.t === 'touch' ||
+    message.t === 'edge'
+  ) {
+    handReader.hear(message, state.hands.on.numpad)
+  } else if (message.t === 'touchpad') {
+    setHands({ touchpad: message.has })
+  } else if (message.t === 'numpad-off') {
+    setHand('numpad', false)
+    note('hands', 'Numpad', 'Off')
+  } else if (message.t === 'full') {
     fullscreen = message.on && state.mac !== 2
     revealIsland()
   } else if (message.t === 'copied') {
@@ -591,6 +844,7 @@ function hear(message: HelperMessage): void {
     const { level } = message
     if (light !== null && light !== level) note('light', 'Brightness', `${level}%`, { level })
     light = level
+    setHands({ brightness: level })
   } else if (message.t === 'apps') {
     update({ apps: message.list.filter(({ name }) => !NOT_APPS.test(name)) })
   } else if (message.t === 'ended') {
@@ -744,6 +998,64 @@ function act(action: Action, sender: BrowserWindow | null): void {
       if (action.what === 'show') return panel?.isFocused() ? panel.hide() : showPanel()
       if (action.what === 'hide') return panel?.hide()
       return panel?.minimize()
+    case 'shelve': {
+      const paths = action.paths.filter((file) => path.isAbsolute(file) && existsSync(file))
+      const old = state.around.shelf.filter((file) => !paths.includes(file.path))
+      const added = paths.map((file) => ({ path: file, name: path.basename(file) }))
+      if (!added.length) return
+      const shelf = [...old, ...added].slice(-MOST_SHELVED)
+      setAround({ shelf })
+      return note('shelf', added[0].name, shelf.length > 1 ? `${shelf.length} files` : 'Held')
+    }
+    case 'drag-shelf':
+      return void dragShelf(sender)
+    case 'clear-shelf':
+      return setAround({ shelf: [] })
+    case 'calendar':
+      return setCalendar(action.link)
+    case 'away':
+      return setAway(!state.around.away.on)
+    case 'look': {
+      if (sender !== island || !state.around.away.on) return
+      if (Buffer.byteLength(action.grey, 'base64') !== GREY_WIDTH * GREY_HEIGHT) return
+      return helper.send(`face ${GREY_WIDTH} ${GREY_HEIGHT} ${action.grey}`)
+    }
+    case 'blind':
+      setAway(false)
+      return note('away', 'Camera', 'Not allowed')
+    case 'alerts':
+      saved.alerts = !saved.alerts
+      save(saved)
+      return setAround({ alerts: saved.alerts })
+    case 'hand':
+      return setHand(action.tool, !state.hands.on[action.tool])
+    case 'choose-deed':
+      choosing = action.slot
+      return void pick('deeds', false)
+    case 'take-deed': {
+      picker?.hide()
+      const { deed } = action
+      if (!choosing || !(isDeed(deed) || state.programs.includes(deed))) return
+      saved.hands.slots = { ...saved.hands.slots, [choosing]: deed }
+      choosing = null
+      save(saved)
+      return setHands({ slots: saved.hands.slots })
+    }
+    case 'add-code': {
+      const clean = (text: string): string => text.replace(/[\t\r]/g, ' ')
+      const code = clean(action.code).replace(/\n/g, '')
+      const text = clean(action.text).replace(/\n/g, '\\n')
+      if (code.length < 2 || !text) return
+      return saveCodes([...saved.hands.codes.filter(([each]) => each !== code), [code, text]])
+    }
+    case 'drop-code':
+      return saveCodes(saved.hands.codes.filter(([each]) => each !== action.code))
+    case 'heard':
+      if (!state.hands.on.ear) return
+      return run(saved.hands.slots[action.what])
+    case 'deaf':
+      setHand('ear', false)
+      return note('hands', 'Microphone', 'Not allowed')
     case 'app-volume':
       if (!state.desk.mixer.some(({ name }) => name === action.name)) return
       return helper.send(
@@ -929,6 +1241,27 @@ function start(): void {
       wifi: null,
       dark: null
     },
+    around: {
+      shelf: [],
+      dropping: false,
+      mic: null,
+      bluetooth: [],
+      alerts: saved.alerts,
+      away: { on: saved.away, seen: false, locked: false },
+      event: null,
+      calendar: saved.calendar ? 'ok' : 'none'
+    },
+    programs: [],
+    hands: {
+      on: Object.fromEntries(
+        HANDS.map((tool) => [tool, saved.hands.on[tool] ?? false])
+      ) as Hands['on'],
+      touchpad: false,
+      brightness: null,
+      aim: null,
+      slots: saved.hands.slots,
+      codes: saved.hands.codes
+    },
     desk: {
       mixer: [],
       front: null,
@@ -953,7 +1286,12 @@ function start(): void {
     }
   }
   state.island = { ...state.island, ...findIsland().place }
-  cleaner = startCleaner(saved.kept, computer, (clean) => update({ clean }))
+  cleaner = startCleaner(
+    saved.kept,
+    computer,
+    () => state.repos.list.map((repo) => repo.path),
+    (clean) => update({ clean })
+  )
 
   lens = new Lens({
     closed: () => setDesk({ lens: null }),
@@ -968,12 +1306,33 @@ function start(): void {
     act(action, BrowserWindow.fromWebContents(event.sender))
   )
 
+  handReader = new HandReader({
+    run,
+    volume: () => state.volume?.level ?? null,
+    setVolume: (level) => act({ do: 'volume', level }, null),
+    brightness: () => light,
+    send: (command) => helper.send(command),
+    digit: (digit) => helper.send(`digit ${pack(digit)}`),
+    aim: aimWheel,
+    note: (title, value) => note('hands', title, value),
+    slots: () => saved.hands.slots
+  })
   helper = new Helper(hear)
+  tellHands()
   helper.set('system', saved.system ? '1' : '0')
   helper.set('ports', '1')
   helper.set('self', String(process.pid))
   if (saved.lidWas !== null) helper.send(`lid-was ${saved.lidWas}`)
   powerMonitor.on('on-battery', unplugged)
+  const locked = (now: boolean) => (): void => {
+    away.reset()
+    setAround({ away: { ...state.around.away, seen: false, locked: now } })
+  }
+  powerMonitor.on('lock-screen', locked(true))
+  powerMonitor.on('unlock-screen', locked(false))
+  watchDownloads()
+  void readCalendar()
+  setInterval(() => void readCalendar(), 10 * 60_000)
   showIsland()
   showPanel()
   for (const tool of PINNABLE) if (saved.widgets[tool]) showWidget(tool)
@@ -1013,6 +1372,7 @@ function start(): void {
     if (done || countdown.state.left !== state.timer.left) update({ timer: countdown.state })
     if (done) note('timer', 'Timer', 'Done', { chime: true })
     checkBedtime()
+    checkEvent()
     if (awake.over()) showAwake()
     else if (awake.state.left !== state.awake.left) update({ awake: awake.state })
   }, 250)

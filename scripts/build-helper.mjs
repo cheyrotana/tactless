@@ -2,9 +2,14 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, renameSync, rmSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 
-const sources = ['helper/Helper.cs', 'helper/Ports.cs', 'helper/Power.cs', 'helper/Desk.cs'].map(
-  (file) => resolve(file)
-)
+const sources = [
+  'helper/Helper.cs',
+  'helper/Ports.cs',
+  'helper/Power.cs',
+  'helper/Desk.cs',
+  'helper/Hands.cs',
+  'helper/Around.cs'
+].map((file) => resolve(file))
 const output = resolve('resources/helper.exe')
 const fresh =
   existsSync(output) &&

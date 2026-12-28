@@ -12,6 +12,18 @@ export type DeskMessage =
   | { t: 'read'; text: string }
   | { t: 'refused'; what: 'top' | 'stop' }
 
+export type AroundMessage =
+  | { t: 'drag'; on: boolean; x: number; y: number }
+  | { t: 'mic'; app: string | null }
+  | { t: 'bluetooth'; list: { name: string; level: number }[] }
+  | { t: 'faces'; count: number }
+
+export type HandMessage =
+  | { t: 'held'; what: string | null }
+  | { t: 'moved'; x: number; y: number }
+  | { t: 'touch'; x: number; y: number; count: number }
+  | { t: 'edge'; side: 'right' | 'top'; by: number }
+
 export type HelperMessage =
   | {
       t: 'music'
@@ -37,6 +49,11 @@ export type HelperMessage =
   | { t: 'light'; level: number }
   | ({ t: 'ports' } & Ports)
   | DeskMessage
+  | HandMessage
+  | AroundMessage
+  | { t: 'touchpad'; has: boolean }
+  | { t: 'numpad-off' }
+  | { t: 'key'; down: boolean; big: boolean }
   | { t: 'has'; wifi: boolean; light: boolean }
   | { t: 'wifi'; signal: number | null }
   | { t: 'lux'; lux: number }
@@ -83,14 +100,19 @@ export class Helper {
   send(command: string): void {
     if (
       sandbox &&
-      !/^(pin|places|remember|apps|system|watch|ports|wifi|lux|self|find|layout|read)/.test(command)
+      !/^(pin|places|remember|apps|system|watch|ports|wifi|lux|self|find|layout|read|face)/.test(
+        command
+      )
     )
       return
     this.child?.stdin.write(command + '\n')
   }
 
   /** A setting that a restarted helper has to be told again. */
-  set(name: 'system' | 'watch' | 'ports' | 'wifi' | 'lux' | 'lid' | 'self', value: string): void {
+  set(
+    name: 'system' | 'watch' | 'ports' | 'wifi' | 'lux' | 'lid' | 'self' | 'hands' | 'codes',
+    value: string
+  ): void {
     if (this.standing.get(name) === value) return
     this.standing.set(name, value)
     this.send(`${name} ${value}`)

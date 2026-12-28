@@ -195,6 +195,27 @@ export const NetworkIcon = solid(
 export const PlugIcon = solid(
   <path d="M7 2h3v5h4V2h3v5h2v5a7 7 0 0 1-5.500 6.800V22h-3v-3.200A7 7 0 0 1 5 12V7h2z" />
 )
+export const HandIcon = solid(
+  <path d="M8 12V4.500a1.500 1.500 0 0 1 3 0V10h.5V3a1.500 1.500 0 0 1 3 0v7h.5V5a1.500 1.500 0 0 1 3 0v10a7 7 0 0 1-7 7c-3 0-4.500-1.500-6-4l-3-5a1.600 1.600 0 0 1 2.700-1.700z" />
+)
+export const MicIcon = line(
+  <path d="M12 3.500v8M8.500 7v4a3.500 3.500 0 0 0 7 0V7a3.500 3.500 0 0 0-7 0M4.500 11.500a7.500 7.500 0 0 0 15 0M12 19v3" />
+)
+export const BellIcon = solid(
+  <path d="M12 2a7 7 0 0 1 7 7v5l2 4H3l2-4V9a7 7 0 0 1 7-7zM9 20h6a3 3 0 0 1-6 0z" />
+)
+export const CalendarIcon = solid(
+  <path
+    fillRule="evenodd"
+    d="M7 2h3v2h4V2h3v2h1a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3h1zM6 10v9h12v-9z"
+  />
+)
+export const EyeIcon = solid(
+  <path
+    fillRule="evenodd"
+    d="M12 5c5 0 9 4 10.500 7-1.500 3-5.500 7-10.500 7S3 15 1.500 12C3 9 7 5 12 5zm0 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"
+  />
+)
 export const PushpinIcon = solid(<path d="M8 2h8l-1 7 4 4v2h-5.500v7h-3v-7H5v-2l4-4z" />)
 export const DropIcon = solid(
   <path d="M12 2c4 5 7 8.500 7 12.500a7 7 0 0 1-14 0C5 10.500 8 7 12 2z" />
